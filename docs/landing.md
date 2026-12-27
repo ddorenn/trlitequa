@@ -9,6 +9,8 @@
 | `src/ui/landing/story.ts` | факты истории и расписание сцен, без рисования |
 | `src/ui/landing/scene.ts` | холст: камера, линия, счета, свет TRACE |
 | `src/ui/landing/city.ts` | сумеречный город, горы, приметы городов |
+| `src/ui/landing/paint.ts` | общие кисти: линия, стрелка, свет, зерно |
+| `src/ui/landing/startScene.ts` | фон экрана загрузки: луч за мышкой, мошенник на линии |
 | `src/ui/landing/thief.ts` | мошенник, банкомат, купюры |
 | `src/ui/landing/Landing.tsx` | тексты, буквы, шторка, кнопка |
 | `src/ui/landing/landing.css` | стили |

@@ -1,6 +1,7 @@
 /** Собирает кадр титульной страницы: город, путь денег, мошенник, свет TRACE. Кадр зависит от прокрутки, размеров экрана и времени. */
 import { money } from "../../core/format";
 import { landmarks, random, ridge, skyline } from "./city";
+import { alpha, brushes } from "./paint";
 import {
   bevel, clamp, FIELD, FOUND, hopProgress, hopRange, HOPS, HUMAN, length, lerp, mixColor, OPERATIONS, PIN_END, ramp, slice,
   type ColorKeys, type Point,
@@ -21,7 +22,6 @@ const INK = "#10292e", LIGHT = "#f5efe6";
 
 export const isDark = (v: number) => v < PIN_END + 0.3;
 export const background = (v: number) => mixColor(GROUND, v);
-const alpha = (rgb: string, a: number) => rgb.replace("rgb", "rgba").replace(")", `,${a})`);
 
 /** Счета и путь между ними в условных единицах */
 const NODES: Point[] = [[0, 0], [1000, 150], [1850, -70], [2650, 120], [3400, -30]];
@@ -71,15 +71,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
   let w = 0, h = 0, near = 1, titleBase = 0;
   let world: ReturnType<typeof build>;
-  const grain = makeGrain();
-
-  function makeGrain() {
-    const tile = document.createElement("canvas"); tile.width = tile.height = 160;
-    const g = tile.getContext("2d")!, data = g.createImageData(160, 160), next = random(7);
-    for (let i = 0; i < data.data.length; i += 4) { data.data[i] = data.data[i + 1] = data.data[i + 2] = next() * 255; data.data[i + 3] = 13; }
-    g.putImageData(data, 0, 0);
-    return c.createPattern(tile, "repeat")!;
-  }
+  const { trace, stroke, arrow, glow, layer, grain } = brushes(c);
 
   function build() {
     const wide = w > 800, next = random(3), k = near * SKY_SPEED, span = WIDTH * k + w;
@@ -115,26 +107,6 @@ export function createScene(canvas: HTMLCanvasElement) {
     world = build();
   }
 
-  const trace = (pts: Point[]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); };
-  function stroke(pts: Point[], color: string, width: number) {
-    if (pts.length < 2) return;
-    trace(pts); c.strokeStyle = color; c.lineWidth = width; c.stroke();
-  }
-  /** Наконечник в конце ломаной */
-  function arrow(pts: Point[], color: string, size: number) {
-    if (pts.length < 2) return;
-    const [x, y] = pts.at(-1)!; let i = pts.length - 2;
-    while (i > 0 && Math.hypot(x - pts[i][0], y - pts[i][1]) < 1) i--;
-    c.save(); c.translate(x, y); c.rotate(Math.atan2(y - pts[i][1], x - pts[i][0]));
-    trace([[size, 0], [-size * 0.5, -size * 0.85], [-size * 0.5, size * 0.85]]); c.closePath(); c.fillStyle = color; c.fill(); c.restore();
-  }
-  function glow(x: number, y: number, rx: number, ry: number, color: string, a: number) {
-    if (a <= 0.004) return;
-    c.save(); c.translate(x, y); c.scale(1, ry / rx);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, alpha(color, a)); g.addColorStop(1, alpha(color, 0));
-    c.fillStyle = g; c.fillRect(-rx, -rx, rx * 2, rx * 2); c.restore();
-  }
-  function layer(dx: number, dy: number, paint: () => void) { c.save(); c.translate(dx, dy); paint(); c.restore(); }
 
   /** Титул: сумерки, горы, буквы за домами */
   function hero({ real, letters, font, mouse, t }: Frame) {

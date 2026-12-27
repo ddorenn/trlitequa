@@ -10,6 +10,7 @@ import { Detail } from "./Detail";
 import { download, loadFlags, saveFlags } from "./browser";
 import type { Selection } from "./labels";
 import { Landing } from "./landing/Landing";
+import { Made } from "./Made";
 import { Method } from "./Method";
 import { Sidebar } from "./Sidebar";
 import { Start } from "./Start";
@@ -90,6 +91,7 @@ export function App() {
       )}
       {view === "data" && <DataTable analysis={analysis} onOpen={(id) => select({ type: "tx", id })} />}
       {view === "method" && <Method />}
+      <Made />
     </>
   );
 }

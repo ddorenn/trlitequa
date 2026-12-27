@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { money } from "../../core/format";
+import { Made } from "../Made";
 import { background, createScene, isDark } from "./scene";
 import { clamp, END, FIELD, FOUND, hopRange, HOPS, HUMAN, OPERATIONS, PIN_END, ramp, REASONS, SCORE, STILLS, visibility, type Point } from "./story";
 import "./landing.css";
@@ -185,6 +186,7 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
           <h2>Хотите попробовать?</h2>
           <button ref={start} className="l-start" onClick={begin}>Начать</button>
           <p>Есть демо-файл, можно загрузить и свой CSV. История и все данные вымышленные.</p>
+          <Made />
         </section>
       </main>
     </div>

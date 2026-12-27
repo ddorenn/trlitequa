@@ -1,30 +1,54 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createStartScene } from "./landing/startScene";
+import type { Point } from "./landing/story";
+import { Made } from "./Made";
 
-/** Первый экран: загрузка файла. */
+/** Первый рабочий экран: загрузка файла. */
 export function Start({ onFile, onDemo, error }: { onFile: (f: File) => void; onDemo: () => void; error?: string }) {
   const [over, setOver] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null), hot = useRef(false);
+  hot.current = over;
+
+  useEffect(() => {
+    const el = canvas.current!, scene = createStartScene(el), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let id = 0, before = performance.now(), time = 0, mouse: Point | null = null;
+    const still = () => scene.draw(0, 0, null, false);
+    const tick = (now: number) => {
+      id = requestAnimationFrame(tick);
+      const dt = Math.min((now - before) / 1000, 0.05); before = now; time += dt;
+      scene.draw(time, Math.max(dt, 0.001), mouse, hot.current);
+    };
+    const move = (e: PointerEvent) => { const b = el.getBoundingClientRect(); mouse = [e.clientX - b.left, e.clientY - b.top]; };
+    const leave = (e: PointerEvent) => { if (e.type === "pointerout" ? !e.relatedTarget : e.pointerType !== "mouse") mouse = null; };
+    const size = new ResizeObserver(() => { scene.resize(); if (calm) still(); });
+    scene.resize(); size.observe(el);
+    if (calm) { still(); document.fonts.ready.then(still); } else id = requestAnimationFrame(tick);
+    addEventListener("pointermove", move); addEventListener("pointerdown", move); addEventListener("pointerup", leave); addEventListener("pointerout", leave);
+    return () => {
+      cancelAnimationFrame(id); size.disconnect();
+      removeEventListener("pointermove", move); removeEventListener("pointerdown", move); removeEventListener("pointerup", leave); removeEventListener("pointerout", leave);
+    };
+  }, []);
+
   return (
     <main className="start">
+      <canvas ref={canvas} aria-hidden="true" />
+      <a className="brand" href="#">TRACE Lite</a>
       <section className="start-text">
-        <a className="brand" href="#">TRACE Lite</a>
         <h1>Проследите, куда ушли деньги</h1>
         <p>Загрузите таблицу переводов. TRACE найдёт подозрительные операции, объяснит причины и покажет путь денег от счёта к счёту.</p>
         <label className={`drop ${over ? "over" : ""}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
           <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
-          <b>Выберите CSV</b><span>или перетащите файл сюда</span>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 32V10M14 19l10-10 10 10M8 32v8h32v-8" /></svg>
+          <span><b>Выберите CSV</b>или перетащите файл сюда</span>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="link" onClick={onDemo}>Открыть демо-файл на 1000 вымышленных операций</button>
+        <button className="demo" onClick={onDemo}>Открыть демо-файл на 1000 вымышленных операций</button>
         <p className="small">Файл обрабатывается в браузере и никуда не отправляется.</p>
       </section>
-      <svg className="start-art" viewBox="0 0 640 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <g className="calm"><path d="M-20 120H180L300 240H660M-20 610H240L340 510H660M90-20V260L200 370V740M560-20V150L460 250V740" /></g>
-        <path className="trail" pathLength={1} d="M-20 360H110L230 240H330L430 340V440L520 530H660" />
-        {[[110, 360], [230, 240], [330, 240], [430, 340], [430, 440], [520, 530]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="15" />)}
-        {[["752 000 ₸", 140, 402], ["709 600 ₸", 236, 212], ["691 800 ₸", 456, 346], ["679 500 ₸", 392, 580]].map(([t, x, y]) => <text key={t} x={x} y={y}>{t}</text>)}
-      </svg>
+      <Made />
     </main>
   );
 }
