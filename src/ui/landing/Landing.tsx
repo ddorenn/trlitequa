@@ -56,7 +56,7 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
     const title = $("h1"), score = $(".l-score b"), flag = $(".l-flag"), skip = $(".l-skip"), button = start.current!;
     const captions = [...el.querySelectorAll<HTMLElement>(".l-caption")].map((n) => ({ n, from: +n.dataset.from!, to: +n.dataset.to!, line: n.querySelector<HTMLElement>("h2 span")!, body: n.querySelector<HTMLElement>(".l-body")!, seen: 9 }));
     const letters = [...el.querySelectorAll<HTMLElement>(".l-letter")].map((n, i) => ({ n, depth: [1, -0.7, 0.8, -1, 0.6, -0.9, 0.7, -0.6, 1][i], x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, cx: 0, cy: 0, char: n.textContent!, left: 0, top: 0, width: 0, height: 0 }));
-    let h = 1, em = 100, v = scrollY / innerHeight, before = 0, drawn = opened.current ? 1 : 0, lastReal = -1, orbit = 0, time = 0, font = "", dirty = true, id = 0;
+    let h = 1, em = 100, v = scrollY / canvas.current!.clientHeight, before = 0, drawn = opened.current ? 1 : 0, lastReal = -1, orbit = 0, time = 0, font = "", dirty = true, id = 0;
     let mouse: Point | null = null;
 
     // Места букв без сдвигов, в координатах страницы

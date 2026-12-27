@@ -20,6 +20,9 @@ export const KIND_TEXT: Record<SchemeKind, string> = {
 };
 export const CHANNEL: Record<string, string> = { mobile: "приложение", web: "сайт", card: "карта", atm: "банкомат" };
 
+/** Android называет CSV по-разному, без этих типов файл в списке бывает серым */
+export const CSV_TYPES = ".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel";
+
 export type Mode = "scheme" | "tx" | "account";
 export type Selection = { type: Mode; id: string };
 /** Что показано в списке слева */

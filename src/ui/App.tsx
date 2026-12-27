@@ -8,7 +8,7 @@ import type { Analysis } from "../core/types";
 import { DataTable } from "./DataTable";
 import { Detail } from "./Detail";
 import { download, loadFlags, saveFlags } from "./browser";
-import { KIND, type Queue, type Selection } from "./labels";
+import { CSV_TYPES, KIND, type Queue, type Selection } from "./labels";
 import { Landing } from "./landing/Landing";
 import { Made } from "./Made";
 import { Method } from "./Method";
@@ -112,7 +112,7 @@ export function App() {
         <nav aria-label="Разделы">{tab("desk", "Расследование")}{tab("data", "Данные")}{tab("method", "Как считается риск")}</nav>
         <div className="top-actions">
           <button className="on-dark" onClick={() => download("results.csv", resultsCsv(analysis, file.order))}>Скачать results.csv</button>
-          <label className="on-dark">Загрузить CSV<input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = ""; }} /></label>
+          <label className="on-dark">Загрузить CSV<input type="file" accept={CSV_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = ""; }} /></label>
         </div>
       </header>
       <div className="strip no-print">

@@ -3,8 +3,10 @@
 @font-face { font-family: "Trace Display"; font-weight: 1 1000; font-display: swap; src: url("@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2") format("woff2"); unicode-range: U+20-7E, U+A0-FF, U+2013-2014, U+2026; }
 @font-face { font-family: "Trace Hand"; font-display: block; src: url("@fontsource/marck-script/files/marck-script-latin-400-normal.woff2") format("woff2"); }
 
-.landing { --pad: clamp(20px, 5vw, 88px); --fg: #edf3f1; --bg: #131c2e; color: var(--fg); background: var(--bg); overflow-x: clip; }
-.landing canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+/* Экраны меряем в vh: он не меняется, когда телефон прячет адресную строку, и сцены не сбиваются с прокрутки. --bar это высота этой строки, на неё поднимаем тексты. */
+.landing { --bar: 0px; --pad: clamp(20px, 5vw, 88px); --fg: #edf3f1; --bg: #131c2e; color: var(--fg); background: var(--bg); overflow-x: clip; }
+@supports (height: 100svh) { .landing { --bar: calc(100vh - 100svh); } }
+.landing canvas { position: fixed; inset: 0; width: 100%; height: 100vh; }
 .landing main { position: relative; }
 .landing p { font-size: clamp(17px, 1.45vw, 21px); line-height: 1.45; max-width: 33em; text-wrap: pretty; }
 .l-locked { overflow: hidden; }
@@ -22,22 +24,22 @@
 @keyframes l-in { from { opacity: 0; } }
 @keyframes l-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 
-.l-skip { position: fixed; z-index: 5; top: 16px; right: calc(var(--pad) - 12px); display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--fg); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; transition: color .25s, opacity .25s, visibility .25s; }
+.l-skip { position: fixed; z-index: 5; top: 16px; right: calc(var(--pad) - 12px); display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 8px; background: rgba(19, 28, 46, .55); background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--fg); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; transition: color .25s, opacity .25s, visibility .25s; }
 .l-skip:hover { text-decoration-thickness: 3px; } .l-skip.off { opacity: 0; visibility: hidden; }
 .landing :focus-visible { outline-color: currentColor; }
 
 /* Название */
-.l-hero { height: 100vh; height: 100svh; padding: 0 var(--pad) 0; position: relative; color: #f5efe6; }
-.l-hero p { position: absolute; left: var(--pad); bottom: 7vh; max-width: 29em; }
+.l-hero { height: 100vh; padding: 0 var(--pad) 0; position: relative; color: #f5efe6; }
+.l-hero p { position: absolute; left: var(--pad); bottom: calc(7vh + var(--bar)); max-width: 29em; text-shadow: 0 1px 2px rgba(19, 28, 46, .9), 0 0 12px rgba(19, 28, 46, .9), 0 0 24px rgba(19, 28, 46, .7); }
 /* Буквы рисует холст, чтобы дома стояли перед ними. Здесь только место под них и текст для чтения вслух. */
 .landing h1 { color: transparent; padding-top: max(76px, 17vh); font: 900 min(24.5vw, 62vh)/.78 var(--display); letter-spacing: -.012em; white-space: nowrap; user-select: none; -webkit-user-select: none; cursor: default; }
 .l-word + .l-word { margin-left: .17em; }
 .l-letter { display: inline-block; }
 
 /* Закреплённый экран со сценами */
-.l-story { height: calc(var(--screens) * 100vh); height: calc(var(--screens) * 100svh); }
-.l-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
-.l-caption { position: absolute; inset: auto var(--pad) clamp(28px, 6vh, 64px); pointer-events: none; }
+.l-story { height: calc(var(--screens) * 100vh); }
+.l-pin { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.l-caption { position: absolute; inset: auto var(--pad) calc(clamp(28px, 6vh, 64px) + var(--bar)); pointer-events: none; }
 .l-caption h2, .l-try h2 { font: 850 clamp(56px, min(9vw, 16vh), 150px)/.9 var(--display); letter-spacing: -.012em; margin: 0; text-wrap: balance; }
 .l-caption { max-width: 58vw; }
 .l-caption h2 { overflow: clip; padding-top: .1em; }
@@ -54,16 +56,29 @@
 .l-flag.on { background: #edf3f1; border-color: #edf3f1; color: #10292e; } .l-flag.on path { stroke-dashoffset: 0; opacity: 1; }
 
 /* Приглашение */
-.l-try { position: relative; height: 100vh; height: 100svh; padding: 0 var(--pad); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: clamp(28px, 5vh, 52px); color: #10292e; }
+.l-try { position: relative; height: 100vh; padding: 0 var(--pad) var(--bar); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: clamp(28px, 5vh, 52px); color: #10292e; }
 .l-try h2 { font-size: min(16.4vw, 38vh); line-height: .82; text-transform: uppercase; max-width: 5em; }
 .l-start { min-height: 68px; padding: 14px 52px; margin-left: 14px; border: 0; border-radius: 10px; background: #2b2f4e; color: #fff; font-size: 24px; font-weight: 650; touch-action: manipulation; transition: background .2s, transform .2s; }
 .l-start:hover { background: #1d2340; } .l-start:active { transform: scale(.97); }
 .l-cover { position: fixed; inset: 0; z-index: 20; background: #2b2f4e; }
 
-@media (max-width: 800px) {
+.landing .l-try .made { bottom: calc(20px + var(--bar)); }
+
+@media (max-width: 800px) and (min-height: 501px), (max-width: 559px) {
   .landing h1 { font-size: min(41.5vw, 34vh); } .l-word { display: block; } .l-word + .l-word { margin: .06em 0 0; }
-  .l-caption h2 { font-size: clamp(50px, 17vw, 110px); } .l-found h2 { font-size: clamp(46px, 14.5vw, 90px); }
-  .l-found .l-body { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .l-hero p { bottom: 27vh; right: calc(var(--pad) + 14px); } .landing h1 { padding-top: 15vh; }
+  .l-caption h2 { font-size: clamp(50px, 17vw, 110px); } .l-found h2 { font-size: clamp(38px, 11.5vw, 90px); }
+  .l-found .l-body { grid-template-columns: minmax(0, 1fr); gap: 8px; } .l-score b { font-size: clamp(48px, 13vw, 96px); } .l-why li, .landing .l-why p { font-size: clamp(15px, 2.3vw, 19px); }
+  .l-hero p { bottom: calc(27vh + var(--bar) / 2); right: calc(var(--pad) + 14px); } .landing h1 { padding-top: 15vh; }
   .l-caption { max-width: none; }
 }
+
+/* Телефон на боку: текст слева, сцена справа. Условие повторяет low в scene.ts */
+@media (max-height: 500px) and (min-width: 560px) {
+  .landing p, .l-why li { font-size: 15px; line-height: 1.35; }
+  .l-caption { max-width: 47vw; bottom: calc(20px + var(--bar)); } .l-caption h2 { font-size: 13vh; } .l-body { margin-top: 4px; gap: 10px; }
+  .l-found { max-width: 66vw; } .l-found h2 { font-size: 11.5vh; } .l-found .l-body { gap: 20px; align-items: start; } .l-score b { font-size: 48px; } .landing .l-score { white-space: normal; width: 5.2em; } .l-score b { display: block; text-align: left; } .l-why li { font-size: 14px; }
+  .landing .l-flag { padding: 7px 14px; font-size: 15px; }
+  .l-try { gap: 24px; } .l-try h2 { font-size: min(11vw, 25vh); max-width: none; } .l-start { min-height: 56px; font-size: 20px; } .l-try > p:not(.made) { max-width: 26em; }
+}
+/* Совсем маленький телефон: без вводной строки причины не задевают сцену */
+@media (max-width: 380px) and (max-height: 600px) { .l-why > p { display: none; } }

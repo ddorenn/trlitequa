@@ -69,14 +69,14 @@ export interface Frame {
 
 export function createScene(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
-  let w = 0, h = 0, near = 1, titleBase = 0;
+  let w = 0, h = 0, near = 1, titleBase = 0, low = false;
   let world: ReturnType<typeof build>;
   const { trace, stroke, arrow, glow, layer, grain } = brushes(c);
 
   function build() {
-    const wide = w > 800, next = random(3), k = near * SKY_SPEED, span = WIDTH * k + w;
+    const wide = w > 800 || low, next = random(3), k = near * SKY_SPEED, span = WIDTH * k + w;
     const stars = Array.from({ length: Math.round((w * h) / 9000) }, () => [next() * w, next() * h * 0.5, 0.5 + next() * 1.1, next() * 6] as const);
-    const u = Math.min(h * 0.3, w * 0.42), base = h * 0.64, focus = w * (wide ? 0.58 : 0.5);
+    const u = Math.min(h * 0.3, w * 0.42), base = h * 0.64, focus = w * (low ? 0.68 : wide ? 0.58 : 0.5);
     /** Место в слое города, которое окажется под героем, когда он дойдёт до точки x пути */
     const place = (x: number) => focus + x * k;
     const inAlmaty = (x: number) => Math.exp(-(((x - place(2280)) / (w * 0.3)) ** 2));
@@ -101,6 +101,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   function resize(base: number) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = canvas.clientWidth; h = canvas.clientHeight; titleBase = base;
+    // Телефон на боку: места по высоте мало, герой меньше и правее текста
+    low = h <= 500 && w >= 560;
     near = clamp(Math.min(w / 1250, h / 900), 0.5, 1.15);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -170,13 +172,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     // Камера: идёт за деньгами, отъезжает, потом показывает цепочку целиком
     const done = hopProgress(v), hop = Math.min(Math.floor(done), 3), part = done - hop;
     const head = slice(ROUTES[hop], 0, Math.max(0.01, part * ROUTE_LENGTH[hop])).at(-1)!;
-    const far = (w * (wide ? 0.36 : 0.62)) / WIDTH, fit = (w * (wide ? 0.78 : 0.76)) / WIDTH;
+    const far = (w * (wide ? 0.36 : 0.62)) / WIDTH, fit = (w * (low ? 0.66 : wide ? 0.78 : 0.76)) / WIDTH;
     const out = ramp(v, FIELD[0] + 0.05, FIELD[0] + 0.7), into = ramp(v, FIELD[1] - 0.05, FOUND[0] + 0.2);
     const zoom = Math.exp(lerp(lerp(Math.log(near), Math.log(far), out), Math.log(fit), into));
     const cx = lerp(head[0], MIDDLE[0], out), cy = lerp(head[1] * 0.45, MIDDLE[1], out);
-    const sx = w * lerp(wide ? 0.58 : 0.5, 0.5, out);
+    const sx = w * lerp(lerp(low ? 0.68 : wide ? 0.58 : 0.5, 0.5, out), low ? 0.41 : 0.5, into);
     const shift = real < 1 ? (1 - real) * h : real > PIN_END ? (PIN_END - real) * h : 0;
-    const sy = h * lerp(lerp(0.46, FIELD_Y, out), wide ? 0.21 : 0.17, into) + shift;
+    const sy = h * lerp(lerp(low ? 0.52 : 0.46, FIELD_Y, out), wide ? 0.21 : 0.17, into) + shift;
     const put = ([x, y]: Point): Point => [sx + (x - cx) * zoom, sy + (y - cy) * zoom];
 
     hero(f);
@@ -211,8 +213,8 @@ export function createScene(canvas: HTMLCanvasElement) {
     }
 
     // Свет TRACE ищет и находит
-    const scale = clamp(h / 900, 0.6, 1.15) * (wide ? 1 : 0.68), front = ramp(v, FIELD[0], FIELD[0] + 0.65);
-    const spot: Point = [w * (wide ? 0.82 : 0.74), h * lerp(wide ? 0.86 : 0.56, wide ? 0.88 : 0.47, into) + shift];
+    const scale = low ? h / 860 : clamp(h / 900, 0.6, 1.15) * (wide ? 1 : 0.68), front = ramp(v, FIELD[0], FIELD[0] + 0.65);
+    const spot: Point = [w * (wide ? 0.82 : 0.74), h * lerp(wide ? 0.86 : 0.56, wide ? 0.88 : 0.455, into) + shift];
     const caught = ramp(v, FOUND[0] + 0.52, FOUND[0] + 0.64), beam = ramp(v, FOUND[0] + 0.02, FOUND[0] + 0.2) * (1 - ramp(real, PIN_END, PIN_END + 0.4)) * (1 - 0.45 * ramp(v, HUMAN[0], HUMAN[0] + 0.3));
     if (beam > 0.01) {
       const miss = 1 - ramp(v, FOUND[0] + 0.3, FOUND[0] + 0.55), aim = spot[0] + miss * Math.sin(v * 13) * w * 0.3, half = 130 * scale;
@@ -225,6 +227,7 @@ export function createScene(canvas: HTMLCanvasElement) {
 
     // Пройденный путь
     routes.forEach((r, i) => { if (i <= hop) stroke(slice(r, 0, length(r) * (i < hop ? 1 : part)), line, body); });
+    if (low && solid > 0 && out < 1) glow(w * 0.18, h * 0.8 + shift, w * 0.36, h * 0.3, ground, solid * (1 - out));
     // Найденная цепочка загорается по порядку и приводит к герою
     const shine = ramp(v, FOUND[0] + 0.05, FOUND[0] + 0.6) * 5, last = nodes[4];
     const trail = bevel([last, [Math.max(lane, last[0] + 1), last[1]], [Math.max(lane, last[0] + 1), spot[1] + 6], [spot[0] + 62 * scale, spot[1] + 6]], Math.min(40, w * 0.05));
@@ -247,14 +250,14 @@ export function createScene(canvas: HTMLCanvasElement) {
       const label = Math.max((1 - out) * ramp(size, 0.6, 1) * (1 - ramp(done - i, 0.3, 0.45)), into * found);
       if (label < 0.02) return;
       const below = into < 0.5 || i < 2 || i === 3, name = i < 4 ? HOPS[i].from : HOPS[3].to;
-      c.globalAlpha = label; c.fillStyle = isDark(v) ? LIGHT : INK; c.font = `600 ${wide ? 17 : 13}px "Golos Text Variable", sans-serif`;
-      c.fillText(name, x, y + (below ? R + (wide ? 30 : 24) : -R - (wide ? 18 : 13))); c.globalAlpha = 1;
+      c.globalAlpha = label; c.fillStyle = isDark(v) ? LIGHT : INK; c.font = `600 ${wide && !low ? 17 : 13}px "Golos Text Variable", sans-serif`;
+      c.fillText(name, x, y + (below ? R + (wide && !low ? 30 : 20) : -R - (wide && !low ? 18 : 9))); c.globalAlpha = 1;
     });
 
     // Мошенник: идёт по линии, радуется, попадает в свет
     const arrive = ramp(real, 0.72, 0.98);
     if (arrive > 0) {
-      const at = put(head), x = lerp(at[0], spot[0], front), y = lerp(at[1] - thick / 2, spot[1], front), size = scale * arrive * lerp(1, wide ? 1.3 : 1.15, front);
+      const at = put(head), x = lerp(at[0], spot[0], front), y = lerp(at[1] - thick / 2, spot[1], front), size = scale * arrive * lerp(1, wide ? 1.3 : 1, front);
       const gone = ramp(v, HUMAN[0], HUMAN[0] + 0.3), end = hopRange(3)[1];
       const joy = ramp(v, end - 0.1, end + 0.12) * (1 - caught), shock = caught * (1 - gone);
       const pace = part > 0 && part < 1 ? Math.min(ramp(part, 0, 0.08), 1 - ramp(part, 0.92, 1)) : 0;

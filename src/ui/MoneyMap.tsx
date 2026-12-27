@@ -124,7 +124,7 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools }: Props)
       </div>
       <figcaption>
         <span className="key high">высокий риск</span><span className="key medium">средний</span><span className="key low">низкий</span>
-        <span>Чем толще линия, тем больше сумма</span>
+        <span>Чем толще линия, тем больше сумма</span><span className="swipe">Граф можно двигать вбок</span>
       </figcaption>
     </figure>
   );

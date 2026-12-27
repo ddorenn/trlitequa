@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createStartScene } from "./landing/startScene";
 import type { Point } from "./landing/story";
+import { CSV_TYPES } from "./labels";
 import { Made } from "./Made";
 
 /** Первый рабочий экран: загрузка файла. */
@@ -40,9 +41,9 @@ export function Start({ onFile, onDemo, error }: { onFile: (f: File) => void; on
         <label className={`drop ${over ? "over" : ""}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
-          <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
+          <input type="file" accept={CSV_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 32V10M14 19l10-10 10 10M8 32v8h32v-8" /></svg>
-          <span><b>Выберите CSV</b>или перетащите файл сюда</span>
+          <span><b>Выберите CSV</b><span className="drag">или перетащите файл сюда</span></span>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="demo" onClick={onDemo}>Открыть демо-файл на 1000 вымышленных операций</button>
