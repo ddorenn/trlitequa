@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Graph, GraphEdge, GraphNode } from "../core/graph";
 import { count } from "../core/format";
 
@@ -34,18 +34,15 @@ interface Props {
   selectedTx?: string;
   onAccount: (id: string) => void;
   onEdge: (edge: GraphEdge) => void;
+  /** Дополнительные переключатели справа над графом */
+  tools?: ReactNode;
 }
 
-export function MoneyMap({ graph, selectedTx, onAccount, onEdge }: Props) {
+export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools }: Props) {
   const order = useMemo(() => [...graph.edges].sort((a, b) => a.time - b.time), [graph]);
   const [step, setStep] = useState<number | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   useEffect(() => { setStep(null); setHover(null); }, [graph]);
-  useEffect(() => {
-    if (step === null) return;
-    const timer = setTimeout(() => setStep(step + 1 < order.length ? step + 1 : null), step + 1 < order.length ? 900 : 2200);
-    return () => clearTimeout(timer);
-  }, [step, order]);
 
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const shown = new Set(step === null ? order.map((e) => e.id) : order.slice(0, step + 1).map((e) => e.id));
@@ -62,16 +59,19 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge }: Props) {
   return (
     <figure className="map">
       <div className="map-bar">
-        {order.length > 1 && (
-          <button className="secondary" onClick={() => setStep(step === null ? 0 : null)}>
-            {step === null ? "Проследить деньги" : "Остановить"}
-          </button>
-        )}
+        {order.length > 1 && (step === null
+          ? <button className="secondary" onClick={() => setStep(0)}>Проследить по шагам</button>
+          : <>
+            <button className="secondary" disabled={step === 0} onClick={() => setStep(step - 1)}>Предыдущий шаг</button>
+            <button className="secondary" disabled={step === order.length - 1} onClick={() => setStep(step + 1)}>Следующий шаг</button>
+            <button className="secondary" onClick={() => setStep(null)}>Показать всё</button>
+          </>)}
         <span className="map-now" aria-live="polite">
           {current ? <>Шаг {step! + 1} из {order.length}: {current.from} перевёл {current.title} на {current.to}, {current.note}</>
             : graph.hidden ? <>Показаны самые важные связи, скрыто ещё {count(graph.hidden, "счёт", "счёта", "счетов")}.{crowded && " Наведите на стрелку, чтобы увидеть сумму."}</>
             : <>Нажмите на счёт или стрелку, чтобы узнать подробности</>}
         </span>
+        {tools}
       </div>
       <div className="map-scroll">
         <svg viewBox={`0 0 ${graph.width} ${graph.height}`} role="group" aria-label="Граф переводов между счетами">
@@ -85,16 +85,15 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge }: Props) {
           {graph.edges.map((e) => {
             const c = edgeCurve(e, nodes.get(e.from)!, nodes.get(e.to)!, graph);
             const d = `M${c[0]} C${c[1]} ${c[2]} ${c[3]}`;
-            const width = Math.max(2, 9 * (Math.log(e.amount) / maxLog) ** 4);
+            const width = Math.max(2, 7 * (Math.log(e.amount) / maxLog) ** 4);
             const chosen = selectedTx && e.txIds.includes(selectedTx);
             return (
-              <g key={e.id} className={`edge ${e.level} ${shown.has(e.id) ? "" : "hidden-edge"} ${chosen ? "chosen" : ""}`}
+              <g key={e.id} className={`edge ${e.level} ${shown.has(e.id) ? "" : "hidden-edge"} ${chosen || current?.id === e.id ? "chosen" : ""}`}
                 role="button" tabIndex={0} aria-label={`${e.from} на ${e.to}, ${e.title}, ${e.note}`}
                 onClick={() => onEdge(e)} onKeyDown={key(() => onEdge(e))}
                 onMouseEnter={() => setHover(e.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(e.id)} onBlur={() => setHover(null)}>
                 <path d={d} className="hit" />
-                <path d={d} className="line" style={{ strokeWidth: width }} markerEnd={`url(#arrow-${e.level})`}
-                  pathLength={current?.id === e.id ? 1 : undefined} data-now={current?.id === e.id || undefined} />
+                <path d={d} className="line" style={{ strokeWidth: width }} markerEnd={`url(#arrow-${e.level})`} />
               </g>
             );
           })}
