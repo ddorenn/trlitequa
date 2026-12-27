@@ -3,16 +3,17 @@ import type { Analysis, Level, SchemeKind } from "../core/types";
 import { count, money } from "../core/format";
 import { levelOf } from "../core/score";
 import { KIND, LEVEL, LEVELS, type Mode, type Queue, type Selection } from "./labels";
+import { DECISION, Verified, type Marks } from "./marks";
 import { Risk } from "./Risk";
 
 const PAGE = 60;
 
 /** Очередь на проверку: схемы, операции или счета, самые рискованные сверху. */
-export function Sidebar({ analysis: a, selection, flagged, queue, onQueue, onSelect }: {
-  analysis: Analysis; selection: Selection; flagged: Set<string>; queue: Queue;
-  onQueue: (q: Queue) => void; onSelect: (s: Selection) => void;
+export function Sidebar({ analysis: a, selection, marks, queue, onQueue, onSelect, onReview }: {
+  analysis: Analysis; selection: Selection; marks: Marks; queue: Queue;
+  onQueue: (q: Queue) => void; onSelect: (s: Selection) => void; onReview: () => void;
 }) {
-  const { mode, level, onlyFlagged } = queue;
+  const { mode, level, status } = queue;
   const [query, setQuery] = useState(""), [kind, setKind] = useState<SchemeKind | "">(""), [bySize, setBySize] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const list = useRef<HTMLUListElement>(null);
@@ -38,14 +39,14 @@ export function Sidebar({ analysis: a, selection, flagged, queue, onQueue, onSel
   const q = query.trim().toLowerCase();
   const found = useMemo(() => {
     const rows = items.filter((i) => (!q || i.search.toLowerCase().includes(q)) && (!level || i.score.level === level)
-      && (mode !== "scheme" || !kind || i.kind === kind) && (!onlyFlagged || flagged.has(`${mode}:${i.id}`)));
+      && (mode !== "scheme" || !kind || i.kind === kind) && (!status || (marks.decisions.get(`${mode}:${i.id}`) ?? "open") === status));
     return bySize ? [...rows].sort((x, y) => y.size - x.size) : rows;
-  }, [items, q, level, kind, mode, onlyFlagged, flagged, bySize]);
+  }, [items, q, level, kind, mode, status, marks, bySize]);
   const place = found.findIndex((i) => i.id === last.current[mode]), current = selection.type === mode;
-  const filtered = Boolean(q || level || onlyFlagged || (mode === "scheme" && kind));
-  const flags = [...flagged].filter((f) => f.startsWith(`${mode}:`)).length;
+  const filtered = Boolean(q || level || status || (mode === "scheme" && kind));
+  const undecided = a.schemes.filter((s) => !marks.decisions.has(`scheme:${s.id}`)).length;
 
-  useEffect(() => { setLimit(PAGE); list.current?.scrollTo(0, 0); }, [mode, level, kind, onlyFlagged, q, bySize]);
+  useEffect(() => { setLimit(PAGE); list.current?.scrollTo(0, 0); }, [mode, level, kind, status, q, bySize]);
 
   function go(index: number, focus: boolean) {
     const next = found[index];
@@ -57,7 +58,7 @@ export function Sidebar({ analysis: a, selection, flagged, queue, onQueue, onSel
       row?.scrollIntoView({ block: "nearest" }); if (focus) row?.focus({ preventScroll: true });
     });
   }
-  const reset = () => { setQuery(""); setKind(""); onQueue({ mode, level: "", onlyFlagged: false }); };
+  const reset = () => { setQuery(""); setKind(""); onQueue({ mode, level: "", status: "" }); };
   const tab = (m: Mode, label: string, n: number) => (
     <button aria-pressed={mode === m} onClick={() => onQueue({ ...queue, mode: m })}>{label} <span className="n">{n}</span></button>
   );
@@ -73,28 +74,31 @@ export function Sidebar({ analysis: a, selection, flagged, queue, onQueue, onSel
         <select value={bySize ? "size" : "risk"} onChange={(e) => setBySize(e.target.value === "size")} aria-label="Порядок">
           <option value="risk">По риску</option><option value="size">{mode === "account" ? "По обороту" : "По сумме"}</option>
         </select>
-        {mode === "scheme" && <select className="wide" value={kind} onChange={(e) => setKind(e.target.value as SchemeKind | "")} aria-label="Вид схемы">
+        {mode === "scheme" && <select value={kind} onChange={(e) => setKind(e.target.value as SchemeKind | "")} aria-label="Вид схемы">
           <option value="">Все виды схем</option>
           {(Object.keys(KIND) as SchemeKind[]).map((k) => { const n = a.schemes.filter((s) => s.kind === k).length; return n > 0 && <option key={k} value={k}>{KIND[k]} ({n})</option>; })}
         </select>}
-        <label className="check wide"><input type="checkbox" checked={onlyFlagged} onChange={(e) => onQueue({ ...queue, onlyFlagged: e.target.checked })} /> Только отмеченные для проверки ({flags})</label>
+        <select className={mode === "scheme" ? "" : "wide"} value={status} onChange={(e) => onQueue({ ...queue, status: e.target.value as Queue["status"] })} aria-label="Решение аналитика">
+          <option value="">Все решения</option><option value="open">Ещё не разобраны</option><option value="flagged">Отмечено для проверки</option><option value="cleared">Не подозрительно</option>
+        </select>
+        {a.schemes.length > 0 && <button className="primary wide" onClick={onReview}>{undecided ? `Разобрать по очереди (${undecided})` : "Пересмотреть решения"}</button>}
       </div>
       <ul className="list" ref={list} onKeyDown={(e) => {
         const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (step) { e.preventDefault(); go(Math.max(0, place + step), true); }
       }}>
         {found.slice(0, limit).map((i) => {
-          const marked = flagged.has(`${mode}:${i.id}`);
+          const decision = marks.decisions.get(`${mode}:${i.id}`);
           return (
             <li key={i.id}>
               <button data-row aria-current={current && selection.id === i.id} onClick={() => onSelect({ type: mode, id: i.id })}>
                 <Risk score={i.score} />
-                <span className="item"><span className="item-top"><b>{i.title}</b><span>{i.extra}</span></span><span className="item-text">{i.text}</span>{marked && <span className="item-flag">Отмечено для проверки</span>}</span>
+                <span className="item"><span className="item-top"><b>{i.title}{mode === "account" && <Verified id={i.id} />}</b><span>{i.extra}</span></span><span className="item-text">{i.text}</span>{decision && <span className={`item-flag ${decision}`}>{DECISION[decision]}</span>}</span>
               </button>
             </li>
           );
         })}
-        {!found.length && <li className="empty">{onlyFlagged && !flags ? "Здесь пока ничего не отмечено." : items.length ? "Ничего не найдено." : "Подозрительных схем не найдено. Посмотрите операции."}
+        {!found.length && <li className="empty">{status && !q && !level && !kind ? "С таким решением здесь пока ничего нет." : items.length ? "Ничего не найдено." : "Подозрительных схем не найдено. Посмотрите операции."}
           {filtered && <> <button className="link" onClick={reset}>Сбросить фильтры</button></>}</li>}
         {found.length > limit && <li><button className="link more" onClick={() => setLimit(limit + PAGE)}>Показать ещё, осталось {found.length - limit}</button></li>}
       </ul>

@@ -6,15 +6,20 @@ import { levelOf } from "../core/score";
 import type { Analysis } from "../core/types";
 import { CHANNEL, KIND, KIND_TEXT, type Selection } from "./labels";
 import { MoneyMap } from "./MoneyMap";
+import { DECISION, Verified, type Decision, type Marks } from "./marks";
 import { Risk } from "./Risk";
+import { TxTable } from "./TxTable";
+
+/** Частые причины, чтобы не печатать каждый раз */
+const REASONS = ["регулярные выплаты", "зарплата", "документы проверены"];
 
 interface Props {
-  analysis: Analysis; fileName: string; selection: Selection; flagged: boolean; back?: string;
-  onBack: () => void; onSelect: (s: Selection) => void; onFlag: () => void; onCsv: (txIds: string[]) => void;
+  analysis: Analysis; fileName: string; selection: Selection; marks: Marks; back?: string;
+  onBack: () => void; onSelect: (s: Selection) => void; onDecide: (d: Decision) => void; onVerify: (account: string, reason: string) => void; onReport: (title: string, txIds: string[]) => void; onCsv: (txIds: string[]) => void;
 }
 
 /** Главная панель: выбранная схема, операция или счёт. Слева путь денег и операции, справа оценка и сведения. */
-export function Detail({ analysis: a, fileName, selection, flagged, back, onBack, onSelect, onFlag, onCsv }: Props) {
+export function Detail({ analysis: a, fileName, selection, marks, back, onBack, onSelect, onDecide, onVerify, onReport, onCsv }: Props) {
   const [depth, setDepth] = useState<1 | 2>(1);
   const tx = selection.type === "tx" ? a.txById.get(selection.id)! : null;
   const account = selection.type === "account" ? a.accounts.get(selection.id)! : null;
@@ -33,7 +38,8 @@ export function Detail({ analysis: a, fileName, selection, flagged, back, onBack
     const top = [...e.txIds].sort((x, y) => a.txScores.get(y)!.score - a.txScores.get(x)!.score)[0];
     onSelect({ type: "tx", id: top });
   };
-  const toAccount = (id: string) => <button className="link" onClick={() => onSelect({ type: "account", id })}>{id}</button>;
+  const toAccount = (id: string) => <><button className="link" onClick={() => onSelect({ type: "account", id })}>{id}</button><Verified id={id} /></>;
+  const decision = marks.decisions.get(`${selection.type}:${selection.id}`), name = account ? `Счёт ${account.id}` : tx ? `Операция ${tx.id}` : KIND[scheme!.kind];
   const when = (t: string) => `${dayMonth(t)} в ${clock(t)}`;
 
   let facts: [string, ReactNode][];
@@ -53,11 +59,13 @@ export function Detail({ analysis: a, fileName, selection, flagged, back, onBack
       <header className="detail-head">
         <div>
           {back && <button className="link back no-print" onClick={onBack}>Назад: {back}</button>}
-          <h1>{account ? `Счёт ${account.id}` : tx ? `Операция ${tx.id}` : KIND[scheme!.kind]}</h1>
+          <h1>{name}</h1>
           <p className="lead">{tx ? `${money(tx.amount)} со счёта ${tx.from} на счёт ${tx.to}` : account ? (related.length ? `Участвует в ${count(related.length, "схеме", "схемах", "схемах")}` : "В подозрительных схемах не найден") : scheme!.summary}</p>
         </div>
         <div className="actions no-print">
-          <button className={flagged ? "primary on" : "primary"} aria-pressed={flagged} onClick={onFlag}>{flagged ? "Отмечено для проверки" : "Отметить для проверки"}</button>
+          <button className={decision === "flagged" ? "primary on" : "primary"} aria-pressed={decision === "flagged"} onClick={() => onDecide("flagged")}>{decision === "flagged" ? DECISION.flagged : "Отметить для проверки"}</button>
+          <button className={decision === "cleared" ? "secondary on" : "secondary"} aria-pressed={decision === "cleared"} onClick={() => onDecide("cleared")}>{DECISION.cleared}</button>
+          <button className="secondary" onClick={() => onReport(name, tx ? [tx.id] : txIds)}>Краткий отчёт</button>
           <button className="secondary" onClick={() => window.print()}>Отчёт в PDF</button>
           <button className="secondary" onClick={() => onCsv(txIds)}>Отчёт в CSV</button>
         </div>
@@ -74,6 +82,7 @@ export function Detail({ analysis: a, fileName, selection, flagged, back, onBack
             <h2>Сведения</h2>
             <dl className="facts-list">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </section>
+          {account && <Client key={account.id} reason={marks.verified.get(account.id)} onSave={(why) => onVerify(account.id, why)} />}
           {scheme && !tx && (
             <section className="panel">
               <h2>Счета в схеме</h2>
@@ -98,7 +107,7 @@ export function Detail({ analysis: a, fileName, selection, flagged, back, onBack
         </aside>
 
         <div className="detail-main">
-          <MoneyMap graph={graph} selectedTx={tx?.id} onAccount={(id) => onSelect({ type: "account", id })} onEdge={openEdge}
+          <MoneyMap graph={graph} selectedTx={tx?.id} onAccount={(id) => onSelect({ type: "account", id })} onEdge={openEdge} verified={marks.verified}
             tools={!scheme && <span className="switch small-switch" role="group" aria-label="Глубина графа">
               <button aria-pressed={depth === 1} onClick={() => setDepth(1)}>1 шаг</button><button aria-pressed={depth === 2} onClick={() => setDepth(2)}>2 шага</button>
             </span>} />
@@ -114,24 +123,37 @@ export function Detail({ analysis: a, fileName, selection, flagged, back, onBack
           {!tx && (
             <section className="panel flush">
               <h2>{account ? "Операции счёта" : "Операции в схеме"}</h2>
-              <div className="table-scroll">
-                <table>
-                  <thead><tr><th>Операция</th><th>Время</th><th>Отправитель</th><th>Получатель</th><th className="num">Сумма</th><th>Риск</th><th>Причины</th></tr></thead>
-                  <tbody>{txIds.map((id) => {
-                    const t = a.txById.get(id)!, s = a.txScores.get(id)!;
-                    return <tr key={id}>
-                      <td><button className="link" onClick={() => onSelect({ type: "tx", id })}>{id}</button></td>
-                      <td className="nowrap">{dayMonth(t.timestamp)} {clock(t.timestamp)}</td><td>{toAccount(t.from)}</td><td>{toAccount(t.to)}</td>
-                      <td className="num">{money(t.amount)}</td><td><Risk score={s} /></td><td className="reasons">{s.reasons.join("; ")}</td>
-                    </tr>;
-                  })}</tbody>
-                </table>
-              </div>
+              <TxTable analysis={a} txIds={txIds} onSelect={onSelect} />
             </section>
           )}
           <p className="ethic">Риск-скор показывает, что стоит проверить. Он не доказывает вину. Решение принимает аналитик.</p>
         </div>
       </div>
     </article>
+  );
+}
+
+/** Пометка о проверенном клиенте. Ставит её только аналитик и только с причиной. */
+function Client({ reason, onSave }: { reason?: string; onSave: (reason: string) => void }) {
+  const [text, setText] = useState("");
+  if (reason) return (
+    <section className="panel">
+      <h2>Клиент проверен</h2>
+      <p>{reason}</p>
+      <p className="small">Пометку поставил аналитик. Оценка риска от неё не меняется.</p>
+      <button className="link no-print" onClick={() => { setText(reason); onSave(""); }}>Убрать пометку</button>
+    </section>
+  );
+  return (
+    <section className="panel no-print">
+      <h2>Проверка клиента</h2>
+      <form className="client" onSubmit={(e) => { e.preventDefault(); onSave(text); }}>
+        <label htmlFor="client-why">Почему операции этого клиента в порядке</label>
+        <input id="client-why" className="search" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder="Например, регулярные выплаты" />
+        <div className="client-ready">{REASONS.map((r) => <button type="button" className="link" key={r} onClick={() => setText(r)}>{r}</button>)}</div>
+        <button className="secondary" disabled={!text.trim()}>Отметить как проверенного</button>
+      </form>
+      <p className="small">Пометка появится рядом со счётом. Оценка риска не изменится.</p>
+    </section>
   );
 }

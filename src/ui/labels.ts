@@ -26,4 +26,4 @@ export const CSV_TYPES = ".csv,text/csv,text/comma-separated-values,application/
 export type Mode = "scheme" | "tx" | "account";
 export type Selection = { type: Mode; id: string };
 /** Что показано в списке слева */
-export interface Queue { mode: Mode; level: Level | ""; onlyFlagged: boolean }
+export interface Queue { mode: Mode; level: Level | ""; status: "" | "open" | "flagged" | "cleared" }

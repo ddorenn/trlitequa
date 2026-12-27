@@ -7,19 +7,22 @@ import { count, money } from "../core/format";
 import type { Analysis } from "../core/types";
 import { DataTable } from "./DataTable";
 import { Detail } from "./Detail";
-import { download, loadFlags, saveFlags } from "./browser";
+import { download } from "./browser";
 import { CSV_TYPES, KIND, type Queue, type Selection } from "./labels";
 import { Landing } from "./landing/Landing";
 import { Made } from "./Made";
+import { decide, flaggedKeys, flaggedTx, keyOf, loadMarks, MarksContext, noMarks, saveMarks, verify, type Marks } from "./marks";
 import { Method } from "./Method";
+import { Report, type ReportData } from "./Report";
+import { Review } from "./Review";
 import { Sidebar } from "./Sidebar";
 import { Start } from "./Start";
 
 interface Loaded { name: string; analysis: Analysis; order: string[]; skipped: ParseResult["skipped"] }
-type View = "desk" | "data" | "method";
+type View = "desk" | "data" | "method" | "report";
 /** Шаг в истории браузера. back это подпись места, откуда пришли */
-interface Step { file: string; view: View; selection: Selection; back?: string }
-const FIRST_QUEUE: Queue = { mode: "scheme", level: "", onlyFlagged: false };
+interface Step { file: string; view: View; selection: Selection; back?: string; report?: ReportData }
+const FIRST_QUEUE: Queue = { mode: "scheme", level: "", status: "" };
 /** Рабочая часть живёт по адресу #start, всё остальное открывает титульную страницу */
 const atWork = () => location.hash.startsWith("#start");
 
@@ -28,7 +31,9 @@ export function App() {
   const [error, setError] = useState<string>();
   const [view, setView] = useState<View>("desk");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [flagged, setFlagged] = useState<Set<string>>(new Set());
+  const [marks, setMarks] = useState<Marks>(noMarks);
+  const [report, setReport] = useState<ReportData | null>(null);
+  const [review, setReview] = useState(false);
   const [queue, setQueue] = useState<Queue>(FIRST_QUEUE);
   const [work, setWork] = useState(atWork);
   const [intro, setIntro] = useState(true);
@@ -45,7 +50,7 @@ export function App() {
     const analysis = analyze(parsed.txs);
     setError(undefined);
     setFile({ name, analysis, order: parsed.txs.map((t) => t.id), skipped: parsed.skipped });
-    setFlagged(loadFlags(name));
+    setMarks(loadMarks(name, analysis)); setReview(false);
     const first: Selection = analysis.schemes[0] ? { type: "scheme", id: analysis.schemes[0].id } : { type: "tx", id: analysis.txs[0].id };
     setSelection(first); setView("desk"); setQueue({ ...FIRST_QUEUE, mode: first.type });
     history.replaceState({ file: name, view: "desk", selection: first } satisfies Step, "");
@@ -59,7 +64,7 @@ export function App() {
       if (!s || s.file !== file?.name) return;
       const { type, id } = s.selection, a = file.analysis;
       if (!(type === "scheme" ? a.schemes.some((x) => x.id === id) : type === "tx" ? a.txById.has(id) : a.accounts.has(id))) return;
-      setSelection(s.selection); setView(s.view);
+      setSelection(s.selection); if (s.report) setReport(s.report); setView(s.view);
     };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
@@ -69,7 +74,7 @@ export function App() {
   if (!work) return <Landing intro={intro} onIntroEnd={() => setIntro(false)} onStart={() => { location.hash = "start"; }} />;
   if (!file || !selection) return <Start onFile={openFile} onDemo={() => open("transactions.csv", demoCsv)} error={error} />;
 
-  const { analysis } = file, key = `${selection.type}:${selection.id}`;
+  const { analysis } = file;
   const title = (s: Selection) => (s.type === "scheme" ? KIND[analysis.schemes.find((x) => x.id === s.id)!.kind].toLowerCase() : s.type === "tx" ? `операция ${s.id}` : `счёт ${s.id}`);
   /** На телефоне и после прокрутки показываем начало карточки */
   const reveal = () => requestAnimationFrame(() => {
@@ -87,26 +92,20 @@ export function App() {
   const show = (v: View) => { history.replaceState({ file: file.name, view: v, selection } satisfies Step, ""); setView(v); };
   const focusQueue = (q: Queue) => { setQueue(q); show("desk"); };
   const step = history.state as Step | null, back = step?.file === file.name && view === "desk" ? step.back : undefined;
-  const toggleFlag = () => {
-    const next = new Set(flagged);
-    if (!next.delete(key)) next.add(key);
-    setFlagged(next); saveFlags(file.name, next);
+  const change = (next: Marks) => { setMarks(next); saveMarks(file.name, next); };
+  /** Краткий отчёт открывается отдельной страницей, «Назад» возвращает туда, откуда пришли */
+  const openReport = (title: string, txIds: string[]) => {
+    const data = { title, txIds };
+    history.pushState({ file: file.name, view: "report", selection, report: data } satisfies Step, "");
+    setReport(data); setView("report"); setReview(false); scrollTo(0, 0);
   };
+  const flagged = flaggedKeys(marks), reportFlagged = () => openReport(`Отмечено для проверки: ${flagged.length}`, flaggedTx(marks, analysis, file.order));
   const csv = (name: string, ids: string[]) => download(name, reportCsv(analysis, ids));
-  /** Все операции, которые относятся к отмеченному */
-  const flaggedTx = () => {
-    const ids = new Set<string>();
-    for (const f of flagged) {
-      const cut = f.indexOf(":"), type = f.slice(0, cut), id = f.slice(cut + 1);
-      (type === "scheme" ? analysis.schemes.find((x) => x.id === id)?.txIds : type === "account" ? analysis.accounts.get(id)?.txIds : analysis.txById.has(id) ? [id] : [])?.forEach((t) => ids.add(t));
-    }
-    return file.order.filter((id) => ids.has(id));
-  };
-  const flaggedMode = (["scheme", "tx", "account"] as const).find((m) => [...flagged].some((f) => f.startsWith(`${m}:`))) ?? queue.mode;
+  const flaggedMode = (["scheme", "tx", "account"] as const).find((m) => flagged.some((f) => f.startsWith(`${m}:`))) ?? queue.mode;
   const tab = (v: View, label: string) => <button aria-current={view === v ? "page" : undefined} onClick={() => show(v)}>{label}</button>;
 
   return (
-    <div className="work">
+    <MarksContext.Provider value={marks}><div className="work">
       <header className="top no-print">
         <a className="brand" href="#">TRACE Lite</a>
         <nav aria-label="Разделы">{tab("desk", "Расследование")}{tab("data", "Данные")}{tab("method", "Как считается риск")}</nav>
@@ -117,9 +116,9 @@ export function App() {
       </header>
       <div className="strip no-print">
         <span><b>{file.name}</b></span><span>Операций <b>{analysis.txs.length}</b></span><span>Счетов <b>{analysis.accounts.size}</b></span><span>Оборот <b>{money(analysis.totalAmount)}</b></span>
-        <button className="link" onClick={() => focusQueue({ mode: "tx", level: "high", onlyFlagged: false })}>Высокий риск: {count(high, "операция", "операции", "операций")}</button>
-        <button className="link" disabled={!flagged.size} onClick={() => focusQueue({ mode: flaggedMode, level: "", onlyFlagged: true })}>Отмечено для проверки: {flagged.size}</button>
-        {flagged.size > 0 && <button className="link" onClick={() => csv("trace-checked.csv", flaggedTx())}>Скачать отмеченное в CSV</button>}
+        <button className="link" onClick={() => focusQueue({ mode: "tx", level: "high", status: "" })}>Высокий риск: {count(high, "операция", "операции", "операций")}</button>
+        <button className="link" disabled={!flagged.length} onClick={() => focusQueue({ mode: flaggedMode, level: "", status: "flagged" })}>Отмечено для проверки: {flagged.length}</button>
+        {flagged.length > 0 && view !== "report" && <button className="link" onClick={reportFlagged}>Краткий отчёт по отмеченному</button>}
       </div>
       {error && <p className="notice error no-print" role="alert">{error} Открыт прежний файл. <button className="link" onClick={() => setError(undefined)}>Закрыть</button></p>}
       {file.skipped.length > 0 && (
@@ -128,14 +127,16 @@ export function App() {
       )}
       {view === "desk" && (
         <main className="desk">
-          <Sidebar key={file.name} analysis={analysis} selection={selection} flagged={flagged} queue={queue} onQueue={setQueue} onSelect={pick} />
-          <Detail analysis={analysis} fileName={file.name} selection={selection} flagged={flagged.has(key)} back={back} onBack={() => history.back()} onSelect={follow} onFlag={toggleFlag} onCsv={(ids) => csv(`trace-${selection.id}.csv`, ids)} />
+          <Sidebar key={file.name} analysis={analysis} selection={selection} marks={marks} queue={queue} onQueue={setQueue} onSelect={pick} onReview={() => setReview(true)} />
+          <Detail analysis={analysis} fileName={file.name} selection={selection} marks={marks} back={back} onBack={() => history.back()} onSelect={follow} onDecide={(d) => change(decide(marks, keyOf(selection), d))} onVerify={(id, why) => change(verify(marks, id, why))} onReport={openReport} onCsv={(ids) => csv(`trace-${selection.id}.csv`, ids)} />
         </main>
       )}
       {/* Таблица не закрывается, чтобы после возврата остались фильтры и страница */}
       <div hidden={view !== "data"}><DataTable analysis={analysis} onOpen={follow} onCsv={(ids) => csv("trace-operations.csv", ids)} /></div>
       {view === "method" && <Method />}
+      {view === "report" && report && <Report analysis={analysis} fileName={file.name} data={report} onBack={() => history.back()} onCsv={() => csv("trace-report.csv", report.txIds)} />}
+      {review && <Review analysis={analysis} marks={marks} onDecide={(k, d) => change(decide(marks, k, d))} onReport={reportFlagged} onOpen={(s) => { setReview(false); follow(s); }} onClose={() => setReview(false)} />}
       <Made />
-    </div>
+    </div></MarksContext.Provider>
   );
 }

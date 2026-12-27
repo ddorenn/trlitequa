@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { money } from "../core/format";
 import type { Analysis, Level, Tx } from "../core/types";
 import { CHANNEL, LEVEL, LEVELS, type Selection } from "./labels";
+import { Verified } from "./marks";
 import { Risk } from "./Risk";
 
 const PAGE = 50;
@@ -25,7 +26,7 @@ export function DataTable({ analysis: a, onOpen, onCsv }: { analysis: Analysis; 
       <button className="sort" onClick={() => { setSort({ key, down: sort.key === key ? !sort.down : key !== "time" }); setPage(0); }}>{label}{sort.key === key ? (sort.down ? " ↓" : " ↑") : ""}</button>
     </th>
   );
-  const acc = (id: string) => <button className="link plain" onClick={() => onOpen({ type: "account", id })}>{id}</button>;
+  const acc = (id: string) => <><button className="link plain" onClick={() => onOpen({ type: "account", id })}>{id}</button><Verified id={id} /></>;
   return (
     <main className="page">
       <div className="filters">
