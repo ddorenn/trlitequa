@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { money } from "../../core/format";
 import { background, createScene, isDark } from "./scene";
-import { clamp, END, FIELD, FOUND, hopRange, HOPS, HUMAN, OPERATIONS, ramp, REASONS, SCORE, STILLS, visibility, type Point } from "./story";
+import { clamp, END, FIELD, FOUND, hopRange, HOPS, HUMAN, OPERATIONS, PIN_END, ramp, REASONS, SCORE, STILLS, visibility, type Point } from "./story";
 import "./landing.css";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -52,18 +52,18 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
   useEffect(() => {
     const el = root.current!, scene = createScene(canvas.current!), calm = still();
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
-    const title = $("h1"), last = $(".l-word:last-child .l-letter:last-child"), score = $(".l-score b"), flag = $(".l-flag"), skip = $(".l-skip"), button = start.current!;
+    const title = $("h1"), score = $(".l-score b"), flag = $(".l-flag"), skip = $(".l-skip"), button = start.current!;
     const captions = [...el.querySelectorAll<HTMLElement>(".l-caption")].map((n) => ({ n, from: +n.dataset.from!, to: +n.dataset.to!, line: n.querySelector<HTMLElement>("h2 span")!, body: n.querySelector<HTMLElement>(".l-body")!, seen: 9 }));
-    const letters = [...el.querySelectorAll<HTMLElement>(".l-letter")].map((n, i) => ({ n, depth: [1, -0.7, 0.8, -1, 0.6, -0.9, 0.7, -0.6, 1][i], x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, cx: 0, cy: 0 }));
-    let h = 1, em = 100, v = scrollY / innerHeight, before = 0, drawn = opened.current ? 1 : 0, lastReal = -1, orbit = 0, dirty = true, id = 0;
+    const letters = [...el.querySelectorAll<HTMLElement>(".l-letter")].map((n, i) => ({ n, depth: [1, -0.7, 0.8, -1, 0.6, -0.9, 0.7, -0.6, 1][i], x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, cx: 0, cy: 0, char: n.textContent!, left: 0, top: 0, width: 0, height: 0 }));
+    let h = 1, em = 100, v = scrollY / innerHeight, before = 0, drawn = opened.current ? 1 : 0, lastReal = -1, orbit = 0, time = 0, font = "", dirty = true, id = 0;
     let mouse: Point | null = null;
 
     // Места букв без сдвигов, в координатах страницы
     function measure() {
-      scene.resize();
-      h = canvas.current!.clientHeight; em = parseFloat(getComputedStyle(title).fontSize);
-      for (const l of letters) l.n.style.transform = "";
-      for (const l of letters) { const b = l.n.getBoundingClientRect(); l.cx = b.left + b.width / 2; l.cy = b.top + scrollY + b.height / 2; }
+      const style = getComputedStyle(title);
+      h = canvas.current!.clientHeight; em = parseFloat(style.fontSize); font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      for (const l of letters) { const b = l.n.getBoundingClientRect(); Object.assign(l, { left: b.left, top: b.top + scrollY, width: b.width, height: b.height, cx: b.left + b.width / 2, cy: b.top + scrollY + b.height / 2 }); }
+      scene.resize(letters.at(-1)!.top + letters.at(-1)!.height);
       dirty = true;
     }
     function moveLetters(dt: number) {
@@ -80,7 +80,6 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
         const damp = 0.82 ** k;
         l.vx = (l.vx + (tx - l.x) * 0.07 * k) * damp; l.vy = (l.vy + (ty - l.y) * 0.07 * k) * damp; l.vr = (l.vr + (tr - l.r) * 0.07 * k) * damp;
         l.x += l.vx * k; l.y += l.vy * k; l.r += l.vr * k;
-        l.n.style.transform = `translate(${l.x.toFixed(2)}px,${l.y.toFixed(2)}px) rotate(${l.r.toFixed(2)}deg)`;
         energy += Math.abs(l.vx) + Math.abs(l.vy) + Math.abs(l.vr);
       }
       return energy > 0.02;
@@ -98,11 +97,14 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
       if (opened.current) drawn = calm ? 1 : Math.min(1, drawn + dt / 1.7);
       const moving = !calm && real < 1 && moveLetters(dt), circling = !calm && v > END - 0.05;
       if (circling) orbit += dt * (button.matches(":hover, :focus-visible") ? 620 : 190);
-      if (!dirty && old === v && lastReal === real && wasDrawn === drawn && !moving && !circling) return;
+      // Город живёт сам по себе, герой танцует и дышит, пока он на экране
+      const alive = !calm && (real < 1 || (v > hopRange(3)[1] - 0.2 && real < PIN_END + 1));
+      if (!calm) time += dt;
+      if (!alive && !dirty && old === v && lastReal === real && wasDrawn === drawn && !moving && !circling) return;
       dirty = false; lastReal = real;
 
-      const e = last.getBoundingClientRect(), b = button.getBoundingClientRect();
-      scene.draw({ v, real: calm && real > 0.5 && real < 1 ? 1 : real, intro: ramp(drawn, 0, 1), letter: [e.right - em * 0.045, e.top + e.height / 2], button: b, orbit });
+      const b = button.getBoundingClientRect();
+      scene.draw({ v, real: calm && real > 0.5 && real < 1 ? 1 : real, intro: ramp(drawn, 0, 1), letters: letters.map((l) => ({ char: l.char, x: l.left, y: l.top, width: l.width, height: l.height, dx: l.x, dy: l.y, turn: l.r })), font, em, mouse, button: b, orbit, t: time });
       el.style.setProperty("--fg", isDark(v) ? "#edf3f1" : "#10292e");
       el.style.setProperty("--bg", background(v));
       skip.classList.toggle("off", real > END - 0.6);
@@ -165,15 +167,15 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
         <section className="l-story" style={{ "--screens": HUMAN[1] } as CSSProperties} aria-label="Проблема и решение">
           <div className="l-pin">
             {HOPS.map((h, i) => <Caption key={h.id} range={i ? hopRange(i) : [0.95, hopRange(0)[1]]} title={<>{money(h.amount).slice(0, -1)}<small>₸</small></>}><p>{h.text}</p></Caption>)}
-            <Caption range={FIELD} title={`Найдите их среди ${OPERATIONS}\u00a0операций`}>
-              <p>По одному переводу схему не видно: нужно связать все четыре. А вокруг ещё {OPERATIONS - HOPS.length} операций.</p>
+            <Caption range={FIELD} title="Кажется, след потерян">
+              <p>Четыре перевода затерялись среди {OPERATIONS}&nbsp;операций. По одному в них не разглядеть схему.</p>
             </Caption>
             <Caption range={FOUND} title="TRACE видит весь путь" className="l-found">
               <p className="l-score"><b>{SCORE}</b> из 100<span>, высокий риск</span></p>
               <div className="l-why"><p>Почему такая оценка у второго перевода:</p><ul>{REASONS.map((r) => <li key={r}>{r}</li>)}</ul></div>
             </Caption>
             <Caption range={[HUMAN[0], 99]} title="Решает человек">
-              <p>TRACE ничего не блокирует. Он показывает, что проверить и почему, а вывод делает аналитик.</p>
+              <p>TRACE ничего не блокирует. Аналитик видит весь путь и причины и сам решает, что делать дальше.</p>
               <p className="l-flag"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5 8.5 15 16 5.5" pathLength={1} /></svg><span>Отметить для проверки</span></p>
             </Caption>
           </div>
@@ -182,7 +184,7 @@ export function Landing({ intro, onIntroEnd, onStart }: { intro: boolean; onIntr
         <section className="l-try">
           <h2>Хотите попробовать?</h2>
           <button ref={start} className="l-start" onClick={begin}>Начать</button>
-          <p>Есть демо-файл с вымышленными операциями. Можно загрузить и свой CSV.</p>
+          <p>Есть демо-файл, можно загрузить и свой CSV. История и все данные вымышленные.</p>
         </section>
       </main>
     </div>
