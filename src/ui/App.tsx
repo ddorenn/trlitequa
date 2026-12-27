@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import demoCsv from "../../data/transactions.csv?raw";
 import { analyze } from "../core/analyze";
 import { parseTransactions, type ParseResult } from "../core/csv";
@@ -9,12 +9,15 @@ import { DataTable } from "./DataTable";
 import { Detail } from "./Detail";
 import { download, loadFlags, saveFlags } from "./browser";
 import type { Selection } from "./labels";
+import { Landing } from "./landing/Landing";
 import { Method } from "./Method";
 import { Sidebar } from "./Sidebar";
 import { Start } from "./Start";
 
 interface Loaded { name: string; analysis: Analysis; order: string[]; skipped: ParseResult["skipped"] }
 type View = "desk" | "data" | "method";
+/** Рабочая часть живёт по адресу #start, всё остальное открывает титульную страницу */
+const atWork = () => location.hash === "#start";
 
 export function App() {
   const [file, setFile] = useState<Loaded | null>(null);
@@ -22,6 +25,14 @@ export function App() {
   const [view, setView] = useState<View>("desk");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
+  const [work, setWork] = useState(atWork);
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    history.scrollRestoration = "manual"; // после обновления страницы шторка открывает титул, а не середину
+    const change = () => { setIntro(false); setWork(atWork()); scrollTo(0, 0); };
+    addEventListener("hashchange", change);
+    return () => removeEventListener("hashchange", change);
+  }, []);
 
   function open(name: string, text: string) {
     const parsed = parseTransactions(text);
@@ -38,6 +49,7 @@ export function App() {
   }
   const high = useMemo(() => (file ? [...file.analysis.txScores.values()].filter((s) => s.level === "high").length : 0), [file]);
 
+  if (!work) return <Landing intro={intro} onIntroEnd={() => setIntro(false)} onStart={() => { location.hash = "start"; }} />;
   if (!file || !selection) return <Start onFile={openFile} onDemo={() => open("transactions.csv", demoCsv)} error={error} />;
 
   const { analysis } = file, key = `${selection.type}:${selection.id}`;
@@ -53,7 +65,7 @@ export function App() {
     <>
       <header className="top no-print">
         <div className="top-row">
-          <p className="brand">TRACE Lite</p>
+          <a className="brand" href="#">TRACE Lite</a>
           <nav>{tab("desk", "Расследование")}{tab("data", "Данные")}{tab("method", "Как считается риск")}</nav>
           <div className="top-actions">
             <button className="on-dark" onClick={() => download("results.csv", resultsCsv(analysis, file.order))}>Скачать results.csv</button>

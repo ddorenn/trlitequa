@@ -6,7 +6,7 @@ export function Start({ onFile, onDemo, error }: { onFile: (f: File) => void; on
   return (
     <main className="start">
       <section className="start-text">
-        <p className="brand">TRACE Lite</p>
+        <a className="brand" href="#">TRACE Lite</a>
         <h1>Проследите, куда ушли деньги</h1>
         <p>Загрузите таблицу переводов. TRACE найдёт подозрительные операции, объяснит причины и покажет путь денег от счёта к счёту.</p>
         <label className={`drop ${over ? "over" : ""}`}
