@@ -1,8 +1,7 @@
-/** Функция на Vercel: получает признаки одного счёта и просит модель написать справку. Ключ живёт только здесь, в ANTHROPIC_API_KEY. */
-import Anthropic from "@anthropic-ai/sdk";
+/** Функция на Vercel: получает признаки одного счёта и просит модель написать справку. Ключ живёт только здесь, в GROQ_API_KEY. */
 import type { Facts, Point } from "../src/core/facts";
 
-const MODEL = "claude-opus-5-6";
+const URL_GROQ = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b";
 const SYSTEM = `Ты помогаешь аналитику банка. Тебе дают признаки одного счёта, которые уже посчитала программа. Напиши короткую справку на русском языке.
 - От 3 до 5 пунктов, в каждом одно-два коротких предложения простыми словами.
 - Опирайся только на данные из запроса. Ничего не додумывай и не считай новые суммы.
@@ -38,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
   // Отвечаем только собственному сайту
   const origin = request.headers.get("origin"), host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) return reply(403, { error: "forbidden" });
-  if (!process.env.ANTHROPIC_API_KEY) return reply(503, { error: "not_configured" });
+  if (!process.env.GROQ_API_KEY) return reply(503, { error: "not_configured" });
   const body = await request.text();
   if (body.length > 40_000) return reply(413, { error: "too_large" });
   let facts: Facts | null = null;
@@ -46,19 +45,27 @@ export async function POST(request: Request): Promise<Response> {
   if (!facts) return reply(400, { error: "bad_request" });
 
   try {
-    const message = await new Anthropic({ timeout: 45_000, maxRetries: 1 }).beta.messages.create({
-      model: MODEL, max_tokens: 4000, system: SYSTEM, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-      messages: [{ role: "user", content: JSON.stringify(facts) }],
+    const answer = await fetch(URL_GROQ, {
+      method: "POST", signal: AbortSignal.timeout(40_000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+      body: JSON.stringify({
+        model: MODEL, max_completion_tokens: 2500, reasoning_effort: "low", include_reasoning: false,
+        response_format: { type: "json_schema", json_schema: { name: "account_note", strict: true, schema: SCHEMA } },
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: JSON.stringify(facts) }],
+      }),
     });
-    if (message.stop_reason !== "end_turn") { console.error("explain: stop_reason", message.stop_reason); return reply(502, { error: "no_answer" }); }
-    const { points } = JSON.parse(message.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as { points: Point[] };
+    if (!answer.ok) {
+      // Текст ошибки сервиса, тело запроса и ключ в журнал не пишем
+      console.error("explain: Groq ответил", answer.status);
+      return answer.status === 401 ? reply(503, { error: "not_configured" }) : answer.status === 429 ? reply(429, { error: "busy" }) : reply(502, { error: "no_answer" });
+    }
+    const choice = (await answer.json()).choices?.[0];
+    if (choice?.finish_reason !== "stop") { console.error("explain: ответ не закончен,", choice?.finish_reason); return reply(502, { error: "no_answer" }); }
+    const { points } = JSON.parse(choice.message.content);
+    if (!list(points, 10, (p): p is Point => text(p?.text, 2000) && list(p.operations, 50, id))) return reply(502, { error: "no_answer" });
     return reply(200, { points });
   } catch (e) {
-    // Тело запроса и ключ в журнал не пишем
-    if (e instanceof Anthropic.AuthenticationError) { console.error("explain: ключ не подошёл"); return reply(503, { error: "not_configured" }); }
-    if (e instanceof Anthropic.RateLimitError) return reply(429, { error: "busy" });
-    console.error("explain:", e instanceof Anthropic.APIError ? `API ${e.status}` : (e as Error).name);
+    console.error("explain:", (e as Error).name);
     return reply(502, { error: "no_answer" });
   }
 }

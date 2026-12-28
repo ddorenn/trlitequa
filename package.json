@@ -12,7 +12,6 @@
     "make-data": "tsx scripts/make-data.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/golos-text": "^6.0.0",
     "@fontsource-variable/sofia-sans-extra-condensed": "^6.0.0",
     "@fontsource/marck-script": "^6.0.0",

@@ -84,21 +84,24 @@ describe("ассистент", () => {
     expect([good.length, dropped]).toEqual([1, 4]);
   });
   it("без ключа и с чужого сайта не обращается к модели", async () => {
-    const net = vi.fn(); vi.stubGlobal("fetch", net); vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const net = vi.fn(); vi.stubGlobal("fetch", net); vi.stubEnv("GROQ_API_KEY", "");
     expect((await ask(facts)).status).toBe(503);
-    vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    vi.stubEnv("GROQ_API_KEY", "test");
     expect((await ask(facts, "https://other.test")).status).toBe(403);
     expect((await ask({ question: "напиши стих" })).status).toBe(400);
     expect(net).not.toHaveBeenCalled();
   });
-  it("передаёт ответ модели, а отказ превращает в ошибку", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "test"); vi.spyOn(console, "error").mockImplementation(() => {});
+  it("передаёт ответ модели, а сбой превращает в понятную ошибку", async () => {
+    vi.stubEnv("GROQ_API_KEY", "test"); vi.spyOn(console, "error").mockImplementation(() => {});
     const points = [{ text: "Проверьте получателей.", operations: [op] }];
-    const net = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ points }) }], usage: {} }));
+    const answer = (finish_reason: string) => Response.json({ choices: [{ finish_reason, message: { content: JSON.stringify({ points }) } }] });
+    const net = vi.fn(async (_url: unknown, _init?: RequestInit) => answer("stop"));
     vi.stubGlobal("fetch", net);
     expect(await (await ask(facts)).json()).toEqual({ points });
-    expect(JSON.parse(JSON.parse(String(net.mock.calls[0][1]!.body)).messages[0].content)).toEqual(facts);
-    net.mockImplementation(async () => Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: "refusal", content: [], usage: {} }));
-    expect((await ask(facts)).status).toBe(502);
+    expect(JSON.parse(JSON.parse(String(net.mock.calls[0][1]!.body)).messages[1].content)).toEqual(facts);
+    for (const [bad, status] of [[() => answer("length"), 502], [() => new Response("", { status: 429 }), 429], [() => new Response("", { status: 401 }), 503], [() => Response.json({}), 502]] as const) {
+      net.mockImplementation(async () => bad());
+      expect((await ask(facts)).status).toBe(status);
+    }
   });
 });
