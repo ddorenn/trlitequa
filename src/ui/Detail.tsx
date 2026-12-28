@@ -5,6 +5,7 @@ import { accountGraph, schemeGraph, type GraphEdge } from "../core/graph";
 import { levelOf } from "../core/score";
 import type { Analysis } from "../core/types";
 import { CHANNEL, KIND, KIND_TEXT, type Selection } from "./labels";
+import { Assistant } from "./Assistant";
 import { MoneyMap } from "./MoneyMap";
 import { DECISION, Verified, type Decision, type Marks } from "./marks";
 import { Risk } from "./Risk";
@@ -14,12 +15,12 @@ import { TxTable } from "./TxTable";
 const REASONS = ["регулярные выплаты", "зарплата", "документы проверены"];
 
 interface Props {
-  analysis: Analysis; fileName: string; selection: Selection; marks: Marks; back?: string;
+  analysis: Analysis; fileName: string; selection: Selection; marks: Marks; back?: string; onGroup: (account: string) => void;
   onBack: () => void; onSelect: (s: Selection) => void; onDecide: (d: Decision) => void; onVerify: (account: string, reason: string) => void; onReport: (title: string, txIds: string[]) => void; onCsv: (txIds: string[]) => void;
 }
 
 /** Главная панель: выбранная схема, операция или счёт. Слева путь денег и операции, справа оценка и сведения. */
-export function Detail({ analysis: a, fileName, selection, marks, back, onBack, onSelect, onDecide, onVerify, onReport, onCsv }: Props) {
+export function Detail({ analysis: a, fileName, selection, marks, back, onGroup, onBack, onSelect, onDecide, onVerify, onReport, onCsv }: Props) {
   const [depth, setDepth] = useState<1 | 2>(1);
   const tx = selection.type === "tx" ? a.txById.get(selection.id)! : null;
   const account = selection.type === "account" ? a.accounts.get(selection.id)! : null;
@@ -46,7 +47,7 @@ export function Detail({ analysis: a, fileName, selection, marks, back, onBack, 
   if (tx) facts = [["Сумма", money(tx.amount)], ["Время", when(tx.timestamp)], ["Отправитель", toAccount(tx.from)], ["Получатель", toAccount(tx.to)],
     ["Канал", CHANNEL[tx.channel] ?? tx.channel], ["Город", tx.city || "не указан"], ["Возраст счёта отправителя", count(tx.senderAge, "день", "дня", "дней")]];
   else if (account) facts = [["Получил", money(account.received)], ["Отправил", money(account.sent)], ["Операций", account.txIds.length],
-    ...(group ? [["Связанных счетов в группе", group.length] as [string, ReactNode]] : [])];
+    ...(group ? [["Связанных счетов в группе", <button className="link" onClick={() => onGroup(account.id)}>{group.length}</button>] as [string, ReactNode]] : [])];
   else {
     const txs = scheme!.txIds.map((id) => a.txById.get(id)!).sort((x, y) => x.time - y.time), first = txs[0], last = txs.at(-1)!;
     facts = [["Сумма", money(scheme!.total)], ["Операций", txs.length], ["Счетов", Object.keys(scheme!.roles).length], ["Начало", when(first.timestamp)],
@@ -112,6 +113,7 @@ export function Detail({ analysis: a, fileName, selection, marks, back, onBack, 
               <button aria-pressed={depth === 1} onClick={() => setDepth(1)}>1 шаг</button><button aria-pressed={depth === 2} onClick={() => setDepth(2)}>2 шага</button>
             </span>} />
 
+          {account && <Assistant key={account.id} analysis={a} account={account.id} onOpen={(id) => onSelect({ type: "tx", id })} />}
           {account && (
             <section className="panel brief">
               <h2>Справка по счёту</h2>

@@ -14,7 +14,7 @@ export interface ParseResult {
 }
 
 /** Разбирает CSV с кавычками. Возвращает строки вместе с номером строки в файле. */
-function splitCsv(text: string, delimiter: string) {
+export function splitCsv(text: string, delimiter: string) {
   const rows: { line: number; cells: string[] }[] = [];
   let cells: string[] = [], cell = "", quoted = false, line = 1, start = 1;
   const endRow = () => {
@@ -37,7 +37,7 @@ function splitCsv(text: string, delimiter: string) {
   return rows;
 }
 
-function parseTime(value: string): number {
+export function parseTime(value: string): number {
   const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?$/.exec(value);
   if (!m) return NaN;
   const [y, mo, d, h, mi, s] = m.slice(1).map((x) => Number(x ?? 0));

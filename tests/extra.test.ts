@@ -1,0 +1,104 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { POST, readFacts } from "../api/explain";
+import { analyze } from "../src/core/analyze";
+import { linkWallets, parseCrypto } from "../src/core/crypto";
+import { parseTransactions } from "../src/core/csv";
+import { accountFacts, checkPoints } from "../src/core/facts";
+import { findGroups, groupGraph } from "../src/core/groups";
+import { measure, readLabels } from "../src/core/metrics";
+
+const demo = analyze(parseTransactions(readFileSync("data/transactions.csv", "utf8")).txs);
+const labeledCsv = readFileSync("data/labeled.csv", "utf8");
+
+describe("группы счетов", () => {
+  const groups = findGroups(demo);
+  it("счёт только в одной группе, а подозрительная операция не соединяет разные", () => {
+    const all = groups.flatMap((g) => g.accounts);
+    expect(new Set(all).size).toBe(all.length);
+    for (const g of groups) for (const id of g.txIds) { const t = demo.txById.get(id)!; expect(g.accounts).toContain(t.from); expect(g.accounts).toContain(t.to); }
+    expect(groups.flatMap((g) => g.txIds)).toHaveLength([...demo.txScores.values()].filter((s) => s.score >= 70).length);
+  });
+  it("счета на графе не накладываются и не выходят за край", () => {
+    for (const g of groups) {
+      const { nodes, width, height } = groupGraph(demo, g);
+      nodes.forEach((p, i) => { expect(p.x > 0 && p.x < width && p.y > 0 && p.y < height).toBe(true); nodes.slice(i + 1).forEach((q) => expect(Math.abs(p.x - q.x) > 60 || Math.abs(p.y - q.y) > 45, `${p.id} ${q.id}`).toBe(true)); });
+    }
+  });
+});
+
+describe("кошельки", () => {
+  const HEAD = "wallet,amount,timestamp", t = demo.txById.get(demo.schemes.find((s) => s.kind === "structuring")!.txIds[0])!;
+  const at = (min: number) => new Date(t.time + min * 60000).toISOString().slice(0, 19).replace("T", " ");
+  const link = (amount: number, min: number) => linkWallets(demo, parseCrypto(`${HEAD}\nW,${amount},${at(min)}`).transfers)[0].matches.map((m) => m.txId);
+  it("связывает по близкой сумме и времени, остальное не трогает", () => {
+    expect(link(t.amount * 0.99, 10)).toContain(t.id);
+    expect(link(t.amount * 0.9, 10)).not.toContain(t.id);
+    expect(link(t.amount * 1.01, 10)).not.toContain(t.id);
+    expect(link(t.amount * 0.99, -1)).not.toContain(t.id);
+    expect(link(t.amount * 0.99, 61)).not.toContain(t.id);
+  });
+  it("понятно говорит о плохом файле и пропускает битые строки", () => {
+    expect(parseCrypto("").error).toMatch(/пустой/);
+    expect(parseCrypto("wallet,sum\nW,1").error).toMatch(/amount, timestamp/);
+    expect(parseCrypto(`${HEAD}\nW,abc,${at(1)}\nW,5,вчера\nW,5,${at(1)}`)).toMatchObject({ transfers: [{ to: "W", amount: 5 }], skipped: [{ line: 2 }, { line: 3 }] });
+  });
+  it("пересылка между кошельками не считается покупкой со счёта", () => {
+    const wallets = linkWallets(demo, parseCrypto(readFileSync("data/crypto.csv", "utf8")).transfers);
+    const first = wallets.find((w) => w.id === "WALLET-001")!, next = wallets.find((w) => w.id === "WALLET-006")!;
+    expect(first.accounts).toEqual([{ id: "ACC0080", matches: 4 }]);
+    expect([first.next[0].to, next.matches.length]).toEqual(["WALLET-006", 0]);
+  });
+});
+
+describe("метрики", () => {
+  const labels = readLabels(labeledCsv)!, a = analyze(parseTransactions(labeledCsv).txs), q = measure(a, labels, 70);
+  it("каждая операция посчитана один раз, доли сходятся", () => {
+    expect(q.tp.length + q.fp.length + q.fn.length + q.tn).toBe(a.txs.length);
+    expect(q.precision).toBeCloseTo(q.tp.length / (q.tp.length + q.fp.length));
+    expect(q.recall).toBeCloseTo(q.tp.length / (q.tp.length + q.fn.length));
+    expect(Math.min(q.fp.length, q.fn.length)).toBeGreaterThan(0);
+  });
+  it("правила не видят разметку", () => {
+    const blind = labeledCsv.split("\n").map((l) => l.split(",").slice(0, 8).join(",")).join("\n"), b = analyze(parseTransactions(blind).txs);
+    expect([...b.txScores].map(([id, s]) => [id, s.score])).toEqual([...a.txScores].map(([id, s]) => [id, s.score]));
+    expect(readLabels(blind)).toBeNull();
+  });
+  it("не делит на ноль, если мошенничества нет", () => expect(measure(a, new Map([[a.txs[0].id, { fraud: false }]]), 101)).toMatchObject({ precision: null, recall: null }));
+});
+
+describe("ассистент", () => {
+  const id = "ACC0223", facts = accountFacts(demo, id), op = facts.schemes[0].operations[0];
+  const ask = (body: unknown, origin = "https://site.test") => POST(new Request("https://site.test/api/explain", { method: "POST", headers: { origin, host: "site.test" }, body: JSON.stringify(body) }));
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("отправляет признаки, но не сами строки файла", () => {
+    expect(readFacts(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
+    expect(JSON.stringify(facts)).not.toMatch(/timestamp|city|channel/);
+    for (const x of demo.accounts.keys()) expect(readFacts(accountFacts(demo, x)), x).not.toBeNull();
+    expect(readFacts({ ...facts, reasons: ["а".repeat(601)] })).toBeNull();
+  });
+  it("убирает чужие номера, чужие суммы и обвинения", () => {
+    const p = (text: string, operations: string[] = []) => ({ text, operations });
+    const { good, dropped } = checkPoints([p(`Счёт ${id} разделил 900 000 ₸.`, [op]), p("Связан со счётом ACC9999."), p("Получил 123 456 ₸."), p("Есть операция.", ["T999999"]), p("Владелец виновен.")], facts);
+    expect([good.length, dropped]).toEqual([1, 4]);
+  });
+  it("без ключа и с чужого сайта не обращается к модели", async () => {
+    const net = vi.fn(); vi.stubGlobal("fetch", net); vi.stubEnv("ANTHROPIC_API_KEY", "");
+    expect((await ask(facts)).status).toBe(503);
+    vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    expect((await ask(facts, "https://other.test")).status).toBe(403);
+    expect((await ask({ question: "напиши стих" })).status).toBe(400);
+    expect(net).not.toHaveBeenCalled();
+  });
+  it("передаёт ответ модели, а отказ превращает в ошибку", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test"); vi.spyOn(console, "error").mockImplementation(() => {});
+    const points = [{ text: "Проверьте получателей.", operations: [op] }];
+    const net = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ points }) }], usage: {} }));
+    vi.stubGlobal("fetch", net);
+    expect(await (await ask(facts)).json()).toEqual({ points });
+    expect(JSON.parse(JSON.parse(String(net.mock.calls[0][1]!.body)).messages[0].content)).toEqual(facts);
+    net.mockImplementation(async () => Response.json({ id: "m", type: "message", role: "assistant", model: "m", stop_reason: "refusal", content: [], usage: {} }));
+    expect((await ask(facts)).status).toBe(502);
+  });
+});

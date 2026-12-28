@@ -8,9 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "results": "tsx scripts/export-results.ts"
+    "results": "tsx scripts/export-results.ts",
+    "make-data": "tsx scripts/make-data.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/golos-text": "^6.0.0",
     "@fontsource-variable/sofia-sans-extra-condensed": "^6.0.0",
     "@fontsource/marck-script": "^6.0.0",

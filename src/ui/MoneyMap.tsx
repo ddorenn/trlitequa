@@ -46,9 +46,11 @@ interface Props {
   tools?: ReactNode;
   /** Проверенные клиенты: рядом с их номером стоит галочка */
   verified: Map<string, string>;
+  /** Крипто-кошельки рисуем квадратом, риска у них нет */
+  wallets?: Set<string>;
 }
 
-export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools, verified }: Props) {
+export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools, verified, wallets }: Props) {
   const order = useMemo(() => [...graph.edges].sort((a, b) => a.time - b.time), [graph]);
   const [step, setStep] = useState<number | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -102,6 +104,7 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools, verified
           {latest ? <>{latest.note}: {latest.from} → {latest.to}, {latest.title}</>
             : current ? <>Шаг {step! + 1} из {order.length}: {current.from} перевёл {current.title} на {current.to}, {current.note}</>
             : graph.hidden ? <>Показаны самые важные связи, скрыто ещё {count(graph.hidden, "счёт", "счёта", "счетов")}.{crowded && " Наведите на стрелку, чтобы увидеть сумму."}</>
+            : crowded ? <>Наведите на стрелку, чтобы увидеть сумму. Нажмите на счёт, чтобы открыть его</>
             : <>Нажмите на счёт или стрелку, чтобы узнать подробности</>}
         </span>
         {tools}
@@ -146,10 +149,10 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools, verified
             const pos = { below: [0, 32, "middle"], above: [0, n.role ? -38 : -22, "middle"], left: [-22, n.role ? -2 : 5, "end"], right: [22, n.role ? -2 : 5, "start"] }[n.label] as [number, number, "middle" | "end" | "start"];
             return (
               <g key={n.id} transform={`translate(${n.x} ${n.y})`} className={`node ${n.level} ${n.focus ? "focus" : ""}`}
-                role="button" tabIndex={0} aria-label={`Счёт ${n.id}, риск ${n.score}${n.role ? `, ${n.role}` : ""}${verified.has(n.id) ? ", клиент проверен" : ""}`}
+                role="button" tabIndex={0} aria-label={wallets?.has(n.id) ? `Кошелёк ${n.id}` : `Счёт ${n.id}, риск ${n.score}${n.role ? `, ${n.role}` : ""}${verified.has(n.id) ? ", клиент проверен" : ""}`}
                 onClick={() => onAccount(n.id)} onKeyDown={key(() => onAccount(n.id))}>
                 <circle r={n.focus ? R + 7 : 22} className="halo" />
-                <circle r={R} className="dot" />
+                {wallets?.has(n.id) ? <rect x={-R} y={-R} width={R * 2} height={R * 2} rx="3" className="dot" /> : <circle r={R} className="dot" />}
                 <text x={pos[0]} y={pos[1]} textAnchor={pos[2]}>{n.id}{verified.has(n.id) && " ✓"}</text>
                 {n.role && <text x={pos[0]} y={pos[1] + 16} textAnchor={pos[2]} className="role">{n.label === "left" || n.label === "right" ? (graph.ring ? n.role : `риск ${n.score}`) : n.role}</text>}
               </g>
@@ -159,7 +162,7 @@ export function MoneyMap({ graph, selectedTx, onAccount, onEdge, tools, verified
       </div>
       <figcaption>
         <span className="key high">высокий риск</span><span className="key medium">средний</span><span className="key low">низкий</span>
-        <span>Чем толще линия, тем больше сумма</span>{graph.nodes.some((n) => verified.has(n.id)) && <span>✓ клиент проверен</span>}<span className="swipe">Граф можно двигать вбок</span>
+        <span>Чем толще линия, тем больше сумма</span>{graph.nodes.some((n) => verified.has(n.id)) && <span>✓ клиент проверен</span>}{wallets && <span>Квадрат: кошелёк</span>}<span className="swipe">Граф можно двигать вбок</span>
       </figcaption>
     </figure>
   );
