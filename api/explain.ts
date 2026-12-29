@@ -3,7 +3,9 @@ import type { Facts, Point } from "../src/core/facts";
 
 const URL_GROQ = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b";
 const SYSTEM = `Ты помогаешь аналитику банка. Тебе дают признаки одного счёта, которые уже посчитала программа. Напиши короткую справку на русском языке.
-- От 3 до 5 пунктов, в каждом одно-два коротких предложения простыми словами.
+- От 3 до 4 пунктов, в каждом одно-два коротких предложения простыми словами. Называй счёт по номеру, без канцелярита и терминов.
+- Оценка от 0 до 39 низкая, от 40 до 69 средняя, от 70 высокая. Если она низкая, так и скажи: подозрительного не нашли. Не выискивай аномалии.
+- Следи за направлением: кто отправил деньги, а кто получил. Не своди разные операции в один диапазон.
 - Опирайся только на данные из запроса. Ничего не додумывай и не считай новые суммы.
 - В поле operations перечисли номера операций, на которых держится пункт. Бери номера только из данных. Если пункт не про конкретные операции, оставь список пустым.
 - Сначала скажи, почему у счёта такая оценка, затем что могло быть обычным объяснением. Последним пунктом напиши, что уточнить у клиента.
@@ -28,7 +30,7 @@ export function readFacts(v: any): Facts | null {
   const { account, score, received, sent, operations, payers, receivers, group, reasons, schemes, topOperations } = v;
   if (!id(account) || !id(received) || !id(sent) || ![score, operations, payers, receivers, group].every(number) || !list(reasons, 3, line)) return null;
   if (!list(schemes, 5, (s): s is Facts["schemes"][0] => line(s?.summary) && line(s.role) && list(s.operations, 15, id))) return null;
-  if (!list(topOperations, 12, (o): o is Facts["topOperations"][0] => id(o?.id) && number(o.score) && list(o.reasons, 3, line))) return null;
+  if (!list(topOperations, 6, (o): o is Facts["topOperations"][0] => id(o?.id) && number(o.score) && list(o.reasons, 3, line))) return null;
   return { account, score, received, sent, operations, payers, receivers, group, reasons,
     schemes: schemes.map(({ summary, role, operations }) => ({ summary, role, operations })), topOperations: topOperations.map(({ id, score, reasons }) => ({ id, score, reasons })) };
 }
@@ -49,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
       method: "POST", signal: AbortSignal.timeout(40_000),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
       body: JSON.stringify({
-        model: MODEL, max_completion_tokens: 2500, reasoning_effort: "low", include_reasoning: false,
+        model: MODEL, max_completion_tokens: 1800, reasoning_effort: "medium", include_reasoning: false,
         response_format: { type: "json_schema", json_schema: { name: "account_note", strict: true, schema: SCHEMA } },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: JSON.stringify(facts) }],
       }),

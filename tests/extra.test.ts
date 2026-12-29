@@ -78,10 +78,22 @@ describe("ассистент", () => {
     for (const x of demo.accounts.keys()) expect(readFacts(accountFacts(demo, x)), x).not.toBeNull();
     expect(readFacts({ ...facts, reasons: ["а".repeat(601)] })).toBeNull();
   });
+  it("говорит модели, кто отправил деньги, а кто получил", () => {
+    const text = (x: string) => accountFacts(demo, x).topOperations.find((o) => o.id === "T000803")!.reasons[0];
+    expect(text("ACC0217")).toMatch(/^счёт ACC0217 ОТПРАВИЛ 900\s000\s₸ на счёт ACC0223/);
+    expect(text("ACC0223")).toMatch(/^счёт ACC0223 ПОЛУЧИЛ 900\s000\s₸ со счёта ACC0217/);
+  });
   it("убирает чужие номера, чужие суммы и обвинения", () => {
     const p = (text: string, operations: string[] = []) => ({ text, operations });
     const { good, dropped } = checkPoints([p(`Счёт ${id} разделил 900 000 ₸.`, [op]), p("Связан со счётом ACC9999."), p("Получил 123 456 ₸."), p("Есть операция.", ["T999999"]), p("Владелец виновен.")], facts);
     expect([good.length, dropped]).toEqual([1, 4]);
+  });
+  it("не показывает пункт, где перепутано, кто получил деньги", () => {
+    const sender = accountFacts(demo, "ACC0217"), check = (text: string) => checkPoints([{ text, operations: ["T000803"] }], sender).good.length;
+    expect(check("На счёт ACC0217 пришла крупная сумма 900 000 ₸.")).toBe(0);
+    expect(check("Большая часть денег (900 000 ₸) поступила за одну операцию.")).toBe(0);
+    expect(check("Счёт ACC0217 отправил 900 000 ₸ на ACC0223.")).toBe(1);
+    expect(sender.schemes[0].role).toMatch(/ничего не получал/);
   });
   it("без ключа и с чужого сайта не обращается к модели", async () => {
     const net = vi.fn(); vi.stubGlobal("fetch", net); vi.stubEnv("GROQ_API_KEY", "");
