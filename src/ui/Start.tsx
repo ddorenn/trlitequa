@@ -47,7 +47,7 @@ export function Start({ onFile, onDemo, error }: { onFile: (f: File) => void; on
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="demo" onClick={onDemo}>Открыть демо-файл на 1000 вымышленных операций</button>
-        <p className="small">Файл обрабатывается в браузере и никуда не отправляется. Признаки одного счёта уходят в сервис ИИ, только если нажать «Объясни этот счёт».</p>
+        <p className="small">Файл обрабатывается в браузере и никуда не отправляется. Признаки одного счёта уходят в сервис ИИ, только если спросить ИИ.</p>
       </section>
       <Made />
     </main>

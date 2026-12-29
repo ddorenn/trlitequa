@@ -10,6 +10,8 @@ export interface Facts {
   schemes: { summary: string; role: string; operations: string[] }[];
   topOperations: { id: string; score: number; reasons: string[] }[];
 }
+/** Один прошлый вопрос и ответ, чтобы ИИ помнил разговор */
+export interface Turn { question: string; answer: string }
 export interface Point { text: string; operations: string[] }
 
 export function accountFacts(a: Analysis, id: string): Facts {
@@ -33,7 +35,7 @@ export function accountFacts(a: Analysis, id: string): Facts {
 
 const digits = (s: string) => s.replace(/\D/g, "");
 /** Ответу модели не верим на слово: пункт с чужим номером, чужой суммой или обвинением не показываем. */
-export function checkPoints(points: Point[], facts: Facts): { good: Point[]; dropped: number } {
+export function checkPoints(points: Point[], facts: Facts, question = ""): { good: Point[]; dropped: number } {
   const source = JSON.stringify(facts), codes = (s: string) => s.match(/[A-Za-zА-Яа-я]+[-_]?\d{2,}/g) ?? [], sums = (s: string) => (s.match(/\d[\d\s]*(?=\s*₸)/g) ?? []).map(digits);
   const known = new Set(codes(source)), amounts = new Set(sums(source));
   const operations = new Set([...facts.schemes.flatMap((s) => s.operations), ...facts.topOperations.map((o) => o.id)]);
@@ -42,7 +44,9 @@ export function checkPoints(points: Point[], facts: Facts): { good: Point[]; dro
   const out = moved("ОТПРАВИЛ"), inc = moved("ПОЛУЧИЛ"), says = { in: /поступ|пришл|получил|получен|зачисл/i, out: /отправ|перев[её]л|переслал|ушл|переда/i };
   const rightWay = (text: string) => text.split(/[.!?;](?=\s|$)/).every((part) => sums(part).every((s) =>
     out.has(s) === inc.has(s) || (out.has(s) ? !says.in.test(part) || says.out.test(part) : !says.out.test(part) || says.in.test(part))));
-  const good = points.filter((p) => p.text.trim() && p.operations.every((o) => operations.has(o)) && codes(p.text).every((c) => known.has(c))
-    && sums(p.text).every((s) => amounts.has(s)) && rightWay(p.text) && !/винов|заблокир|преступник/i.test(p.text));
+  // Чужой номер из вопроса можно только повторить в отказе: «по счёту ACC9999 данных нет»
+  const asked = new Set([...codes(question), ...sums(question)]), denies = (text: string) => /данных нет|нет данных|нет в данных|не вижу|не указан|только про/i.test(text);
+  const good = points.filter((p) => p.text.trim() && p.operations.every((o) => operations.has(o)) && codes(p.text).every((c) => known.has(c) || (asked.has(c) && denies(p.text)))
+    && sums(p.text).every((s) => amounts.has(s) || (asked.has(s) && denies(p.text))) && rightWay(p.text) && !/винов|заблокир|преступник/i.test(p.text));
   return { good, dropped: points.length - good.length };
 }

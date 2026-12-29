@@ -5,7 +5,7 @@ import { accountGraph, schemeGraph, type GraphEdge } from "../core/graph";
 import { levelOf } from "../core/score";
 import type { Analysis } from "../core/types";
 import { CHANNEL, KIND, KIND_TEXT, type Selection } from "./labels";
-import { Assistant } from "./Assistant";
+import { Chat } from "./Chat";
 import { MoneyMap } from "./MoneyMap";
 import { DECISION, Verified, type Decision, type Marks } from "./marks";
 import { Risk } from "./Risk";
@@ -21,6 +21,7 @@ interface Props {
 
 /** Главная панель: выбранная схема, операция или счёт. Слева путь денег и операции, справа оценка и сведения. */
 export function Detail({ analysis: a, fileName, selection, marks, back, onGroup, onBack, onSelect, onDecide, onVerify, onReport, onCsv }: Props) {
+  const [chat, setChat] = useState(false);
   const [depth, setDepth] = useState<1 | 2>(1);
   const tx = selection.type === "tx" ? a.txById.get(selection.id)! : null;
   const account = selection.type === "account" ? a.accounts.get(selection.id)! : null;
@@ -66,11 +67,14 @@ export function Detail({ analysis: a, fileName, selection, marks, back, onGroup,
         <div className="actions no-print">
           <button className={decision === "flagged" ? "primary on" : "primary"} aria-pressed={decision === "flagged"} onClick={() => onDecide("flagged")}>{decision === "flagged" ? DECISION.flagged : "Отметить для проверки"}</button>
           <button className={decision === "cleared" ? "secondary on" : "secondary"} aria-pressed={decision === "cleared"} onClick={() => onDecide("cleared")}>{DECISION.cleared}</button>
+          {account && <button className="secondary" onClick={() => setChat(true)}>Спросить ИИ</button>}
           <button className="secondary" onClick={() => onReport(name, tx ? [tx.id] : txIds)}>Краткий отчёт</button>
           <button className="secondary" onClick={() => window.print()}>Отчёт в PDF</button>
           <button className="secondary" onClick={() => onCsv(txIds)}>Отчёт в CSV</button>
         </div>
       </header>
+
+      {chat && account && <Chat analysis={a} account={account.id} onClose={() => setChat(false)} onOpen={(id) => { setChat(false); onSelect({ type: "tx", id }); }} />}
 
       <div className="detail-grid">
         <aside className="summary">
@@ -113,7 +117,6 @@ export function Detail({ analysis: a, fileName, selection, marks, back, onGroup,
               <button aria-pressed={depth === 1} onClick={() => setDepth(1)}>1 шаг</button><button aria-pressed={depth === 2} onClick={() => setDepth(2)}>2 шага</button>
             </span>} />
 
-          {account && <Assistant key={account.id} analysis={a} account={account.id} onOpen={(id) => onSelect({ type: "tx", id })} />}
           {account && (
             <section className="panel brief">
               <h2>Справка по счёту</h2>

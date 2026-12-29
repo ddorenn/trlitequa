@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { POST, readFacts } from "../api/explain";
+import { POST, readChat, readFacts } from "../api/explain";
 import { analyze } from "../src/core/analyze";
 import { linkWallets, parseCrypto } from "../src/core/crypto";
 import { parseTransactions } from "../src/core/csv";
@@ -69,7 +69,7 @@ describe("метрики", () => {
 
 describe("ассистент", () => {
   const id = "ACC0223", facts = accountFacts(demo, id), op = facts.schemes[0].operations[0];
-  const ask = (body: unknown, origin = "https://site.test") => POST(new Request("https://site.test/api/explain", { method: "POST", headers: { origin, host: "site.test" }, body: JSON.stringify(body) }));
+  const ask = (body: unknown, origin = "https://site.test") => POST(new Request("https://site.test/api/explain", { method: "POST", headers: { origin, host: "site.test" }, body: JSON.stringify(body) })), chat = { facts, history: [{ question: "Почему?", answer: "Потому." }], question: "Куда ушли деньги?" };
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("отправляет признаки, но не сами строки файла", () => {
@@ -95,11 +95,19 @@ describe("ассистент", () => {
     expect(check("Счёт ACC0217 отправил 900 000 ₸ на ACC0223.")).toBe(1);
     expect(sender.schemes[0].role).toMatch(/ничего не получал/);
   });
+  it("вопрос ограничен по длине, пустой не проходит", () => {
+    expect(readChat(chat)).toEqual({ history: chat.history, question: chat.question });
+    for (const bad of [{ question: " " }, { question: "а".repeat(301) }, { history: Array(4).fill(chat.history[0]) }, { history: undefined }]) expect(readChat({ ...chat, ...bad })).toBeNull();
+  });
+  it("чужой счёт из вопроса можно назвать только в отказе", () => {
+    const show = (text: string) => checkPoints([{ text, operations: [] }], facts, "А что с ACC9999?").good.length;
+    expect([show("По счёту ACC9999 данных нет."), show("Счёт ACC9999 получил деньги.")]).toEqual([1, 0]);
+  });
   it("без ключа и с чужого сайта не обращается к модели", async () => {
     const net = vi.fn(); vi.stubGlobal("fetch", net); vi.stubEnv("GROQ_API_KEY", "");
-    expect((await ask(facts)).status).toBe(503);
+    expect((await ask(chat)).status).toBe(503);
     vi.stubEnv("GROQ_API_KEY", "test");
-    expect((await ask(facts, "https://other.test")).status).toBe(403);
+    expect((await ask(chat, "https://other.test")).status).toBe(403);
     expect((await ask({ question: "напиши стих" })).status).toBe(400);
     expect(net).not.toHaveBeenCalled();
   });
@@ -109,11 +117,11 @@ describe("ассистент", () => {
     const answer = (finish_reason: string) => Response.json({ choices: [{ finish_reason, message: { content: JSON.stringify({ points }) } }] });
     const net = vi.fn(async (_url: unknown, _init?: RequestInit) => answer("stop"));
     vi.stubGlobal("fetch", net);
-    expect(await (await ask(facts)).json()).toEqual({ points });
-    expect(JSON.parse(JSON.parse(String(net.mock.calls[0][1]!.body)).messages[1].content)).toEqual(facts);
+    expect(await (await ask(chat)).json()).toEqual({ points });
+    expect(JSON.parse(String(net.mock.calls[0][1]!.body)).messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "user", "assistant", "user"]);
     for (const [bad, status] of [[() => answer("length"), 502], [() => new Response("", { status: 429 }), 429], [() => new Response("", { status: 401 }), 503], [() => Response.json({}), 502]] as const) {
       net.mockImplementation(async () => bad());
-      expect((await ask(facts)).status).toBe(status);
+      expect((await ask(chat)).status).toBe(status);
     }
   });
 });
