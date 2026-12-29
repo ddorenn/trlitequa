@@ -42,7 +42,8 @@ export function checkPoints(points: Point[], facts: Facts, question = ""): { goo
   // Суммы операций счёта по направлению. Если сумма только отправлена, пункт не может говорить, что счёт её получил, и наоборот
   const moved = (word: string) => new Set(facts.topOperations.flatMap((o) => sums(o.reasons[0].split(":")[0].includes(` ${word} `) ? o.reasons[0].split(":")[0] : "")));
   const out = moved("ОТПРАВИЛ"), inc = moved("ПОЛУЧИЛ"), says = { in: /поступ|пришл|получил|получен|зачисл/i, out: /отправ|перев[её]л|переслал|ушл|переда/i };
-  const rightWay = (text: string) => text.split(/[.!?;](?=\s|$)/).every((part) => sums(part).every((s) =>
+  // «Операция получила 95 баллов» это про оценку, а не про деньги
+  const rightWay = (text: string) => text.replace(/получил\S*\s+(?:[^\s₸]+\s+){0,3}?(?:балл|оценк)[а-яё]*/gi, "").split(/[.!?;](?=\s|$)/).every((part) => sums(part).every((s) =>
     out.has(s) === inc.has(s) || (out.has(s) ? !says.in.test(part) || says.out.test(part) : !says.out.test(part) || says.in.test(part))));
   // Чужой номер из вопроса можно только повторить в отказе: «по счёту ACC9999 данных нет»
   const asked = new Set([...codes(question), ...sums(question)]), denies = (text: string) => /данных нет|нет данных|нет в данных|не вижу|не указан|только про/i.test(text);
