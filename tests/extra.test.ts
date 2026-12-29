@@ -1,3 +1,4 @@
+import { WEIGHT } from "../src/ui/labels";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST, readChat, readFacts } from "../api/explain";
@@ -125,6 +126,15 @@ describe("ассистент", () => {
     for (const [bad, status] of [[() => answer("length"), 502], [() => new Response("", { status: 429 }), 429], [() => new Response("", { status: 401 }), 503], [() => Response.json({}), 502]] as const) {
       net.mockImplementation(async () => bad());
       expect((await ask(chat)).status).toBe(status);
+    }
+  });
+});
+
+describe("страница «Как считается риск»", () => {
+  it("показывает те же веса, что в расчёте", () => {
+    for (const kind of Object.keys(WEIGHT) as (keyof typeof WEIGHT)[]) {
+      const used = new Set([...demo.txScores.values()].flatMap((s) => s.findings).filter((f) => f.strong && f.rule === kind).map((f) => f.weight));
+      expect([...used].sort(), kind).toEqual(WEIGHT[kind].values);
     }
   });
 });

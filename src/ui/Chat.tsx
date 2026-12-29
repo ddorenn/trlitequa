@@ -47,7 +47,7 @@ export function Chat({ analysis, account, onOpen, onClose }: { analysis: Analysi
         {messages.map((m, i) => (
           <div className="turn" key={i}>
             <p className="asked">{m.question}</p>
-            <div className="answered">{m.points.map((p, j) => <div key={j}><p>{p.text}</p>{p.operations.length > 0 && <p className="ids">{[...new Set(p.operations)].map((id) => <button key={id} className="link" onClick={() => onOpen(id)}>{id}</button>)}</p>}</div>)}
+            <div className="answered"><p className="draft">Черновик для аналитика, написал ИИ</p>{m.points.map((p, j) => <div key={j}><p>{p.text}</p>{p.operations.length > 0 && <p className="ids">{[...new Set(p.operations)].map((id) => <button key={id} className="link" onClick={() => onOpen(id)}>{id}</button>)}</p>}</div>)}
               {m.dropped > 0 && <p className="small">Скрыто пунктов: {m.dropped}. Они не прошли сверку с данными счёта.</p>}</div>
           </div>
         ))}
@@ -61,7 +61,7 @@ export function Chat({ analysis, account, onOpen, onClose }: { analysis: Analysi
           <input className="search" aria-label="Вопрос про счёт" placeholder="Свой вопрос про этот счёт" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
           <button className="primary" disabled={!text.trim() || !!waiting}>Спросить</button>
         </form>
-        <p className="small">ИИ может ошибаться, проверяйте ответ. Решение принимает аналитик.</p>
+        <p className="small">Каждый ответ ИИ это черновик: он может ошибаться, проверяйте его. Решение принимает аналитик.</p>
       </footer>
     </dialog>
   );
